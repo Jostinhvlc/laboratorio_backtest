@@ -1,11 +1,11 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lab Backtest · Mesa de Falsificación</title>
   <link rel="stylesheet" href="/static/fonts.css?v=1" />
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <div class="shell">
@@ -194,6 +194,16 @@
               <div class="svg-chart-wrap chart-svg-wrap" id="benchmark-chart-wrap"></div>
             </section>
 
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Retornos mensuales (%)</h2>
+                  <p class="panel-sub">Matriz año × mes y acumulado anual (estilo QuantStats): verde positivo, rojo negativo, intensidad proporcional a la magnitud.</p>
+                </div>
+              </div>
+              <div class="table-wrap" id="monthly-heatmap-wrap"></div>
+            </section>
+
             <div class="report-grid two">
               <section class="panel">
                 <div class="panel-head">
@@ -208,28 +218,6 @@
               <section class="panel">
                 <div class="panel-head">
                   <div>
-                    <h2 class="panel-title">Retornos mensuales (%)</h2>
-                    <p class="panel-sub">Matriz año × mes y acumulado anual (estilo QuantStats).</p>
-                  </div>
-                </div>
-                <div class="table-wrap" id="monthly-heatmap-wrap"></div>
-              </section>
-            </div>
-
-            <div class="report-grid two">
-              <section class="panel">
-                <div class="panel-head">
-                  <div>
-                    <h2 class="panel-title">Distribución de PnL por operación</h2>
-                    <p class="panel-sub">Histograma de PnL neto, colas, rachas y concentración de Pareto de las mayores ganancias.</p>
-                  </div>
-                </div>
-                <div class="svg-chart-wrap chart-svg-wrap" id="trades-chart-wrap"></div>
-              </section>
-
-              <section class="panel">
-                <div class="panel-head">
-                  <div>
                     <h2 class="panel-title">Desglose direccional: Total / Long / Short</h2>
                     <p class="panel-sub">PnL neto, win rate, profit factor y costes por lado en operaciones cerradas.</p>
                   </div>
@@ -237,6 +225,16 @@
                 <div class="svg-chart-wrap chart-svg-wrap" id="side-chart-wrap"></div>
               </section>
             </div>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Distribución de PnL por operación</h2>
+                  <p class="panel-sub">Histograma de PnL neto, estadísticos de rachas, robustez sin outliers y concentración de Pareto de las mayores ganancias.</p>
+                </div>
+              </div>
+              <div class="svg-chart-wrap chart-svg-wrap" id="trades-chart-wrap"></div>
+            </section>
           </div>
 
           <!-- SUBTAB: FALSIFICACIÓN -->
@@ -870,6 +868,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>
