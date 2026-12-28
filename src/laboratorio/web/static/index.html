@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lab Backtest · Mesa de Falsificación</title>
+  <link rel="stylesheet" href="/static/fonts.css?v=1" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail" aria-label="Navegación principal">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M2 12L5.5 8.5L8.5 10.5L14 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 14H14" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Lab Backtest</span>
+          <span class="brand-sub">Mesa de falsificación</span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="report" type="button">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 13V6.5M6.5 13V3M10.5 13V8M14 13H2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <span>Experimento</span>
+        </button>
+        <button class="nav-item" data-view="run" type="button">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.5 3.2L12.5 8L4.5 12.8V3.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <span>Ejecutar</span>
+        </button>
+        <button class="nav-item" data-view="data" type="button">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><ellipse cx="8" cy="4" rx="5" ry="2" stroke="currentColor" stroke-width="1.4"/><path d="M3 4v4c0 1.1 2.24 2 5 2s5-.9 5-2V4M3 8v4c0 1.1 2.24 2 5 2s5-.9 5-2V8" stroke="currentColor" stroke-width="1.4"/></svg>
+          <span>Datos locales</span>
+        </button>
+        <button class="nav-item" data-view="registry" type="button">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <span>Registro</span>
+          <span class="nav-badge mono" id="nav-trials-count">0</span>
+        </button>
+      </nav>
+
+      <div class="rail-section">
+        <div class="rail-label">Corridas recientes</div>
+        <div class="recent-runs" id="recent-runs"></div>
+      </div>
+
+      <div class="rail-footer">
+        <div class="rail-stat">
+          <span class="status-dot"></span>
+          <span>Motor local · <span class="mono">127.0.0.1</span></span>
+        </div>
+        <div class="rail-meta mono" id="rail-summary">0 PASS · 0 FAIL</div>
+      </div>
+    </aside>
+
+    <main class="canvas">
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+      <!-- VIEW: EXPERIMENTO (ESTILO QUANTCONNECT + TRADINGVIEW + QUANTSTATS) -->
+      <section class="view active" id="view-report" aria-label="Reporte de experimento">
+        <header class="view-head">
+          <div class="head-title-block">
+            <div class="eyebrow mono" id="rep-eyebrow">EXPEDIENTE</div>
+            <div class="title-with-stamp">
+              <h1 class="view-title" id="rep-title">Sin experimentos todavía</h1>
+              <span class="verdict-stamp fail" id="rep-verdict-stamp" hidden>FAIL</span>
+            </div>
+            <div class="exp-meta-line mono" id="rep-exp-id" hidden>—</div>
+          </div>
+          <div class="head-actions">
+            <select id="exp-selector" class="control select-compact" aria-label="Seleccionar experimento"></select>
+            <button class="btn btn-ghost is-disabled" id="btn-clone-exp" type="button" disabled title="Cargar estos parámetros en Ejecutar">Clonar</button>
+            <a class="btn btn-ghost is-disabled" id="btn-export-html" href="#" aria-disabled="true" tabindex="-1">HTML</a>
+            <button class="btn btn-primary" id="btn-go-run" type="button">Nueva corrida</button>
+          </div>
+        </header>
+
+        <div id="report-empty" class="empty-state" hidden>
+          <p class="empty-title">Aún no hay corridas registradas</p>
+          <p class="empty-desc">Ejecuta la demo sintética multi-activo o sube un CSV para iniciar la primera prueba de falsificación.</p>
+          <button class="btn btn-primary" id="btn-empty-demo" type="button">Ejecutar demo ahora</button>
+        </div>
+
+        <div id="report-content" hidden>
+          <!-- Hypothesis & tags line -->
+          <div class="exp-brief">
+            <p class="exp-hypothesis" id="rep-hypothesis">—</p>
+            <div class="exp-tags mono" id="rep-tags"></div>
+          </div>
+
+          <div id="survivorship-banner" class="notice warn" hidden>
+            <strong>Advertencia de sesgo de supervivencia:</strong> el perfil de mercado indica que la fuente no incluye activos deslistados/quebrados.
+          </div>
+
+          <!-- TradingView-style KPI Strip -->
+          <section class="kpi-strip" aria-label="Métricas principales">
+            <div class="kpi-cell">
+              <span class="kpi-label">Retorno total</span>
+              <span class="kpi-val mono" id="hero-return">—</span>
+              <span class="kpi-sub mono" id="hero-cagr">—</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Sharpe Ratio</span>
+              <span class="kpi-val mono" id="hero-sharpe">—</span>
+              <span class="kpi-sub mono" id="hero-sharpe-ci">—</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Max Drawdown</span>
+              <span class="kpi-val mono" id="hero-mdd">—</span>
+              <span class="kpi-sub mono" id="hero-mdd-limit">—</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Profit Factor</span>
+              <span class="kpi-val mono" id="hero-pf">—</span>
+              <span class="kpi-sub mono" id="hero-expectancy">—</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Operaciones</span>
+              <span class="kpi-val mono" id="hero-trades-count">—</span>
+              <span class="kpi-sub mono" id="hero-trades">—</span>
+            </div>
+          </section>
+
+          <!-- QuantConnect-style Sub-tabs -->
+          <div class="subtabs-bar" role="tablist" aria-label="Secciones del experimento">
+            <button class="subtab active" role="tab" aria-selected="true" data-subtab="summary" type="button">Resumen</button>
+            <button class="subtab" role="tab" aria-selected="false" data-subtab="validation" type="button">
+              Falsificación <span class="subtab-count mono" id="subtab-gates-count">0/0</span>
+            </button>
+            <button class="subtab" role="tab" aria-selected="false" data-subtab="charts" type="button">
+              Gráficos <span class="subtab-count mono" id="subtab-charts-count">0</span>
+            </button>
+            <button class="subtab" role="tab" aria-selected="false" data-subtab="trades" type="button">
+              Operaciones <span class="subtab-count mono" id="subtab-trades-count">0</span>
+            </button>
+          </div>
+
+          <!-- SUBTAB: RESUMEN (100% gráficos: sin resúmenes de métricas en texto) -->
+          <div class="subtab-panel active" id="subtab-summary" role="tabpanel">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Equity &amp; Drawdown (Mark-to-Market)</h2>
+                  <p class="panel-sub" id="chart-legend-line">
+                    <span class="legend-item"><span class="legend-swatch strat"></span>Estrategia</span>
+                    <span class="legend-item" id="legend-bm" hidden><span class="legend-swatch bm"></span>Benchmark (Buy &amp; Hold)</span>
+                    <span class="legend-item"><span class="legend-swatch dd"></span>Drawdown</span>
+                  </p>
+                </div>
+                <div class="chart-controls">
+                  <div class="mode-pills" role="group" aria-label="Unidad del gráfico">
+                    <button type="button" class="pill-btn active" data-chart-mode="equity">$</button>
+                    <button type="button" class="pill-btn" data-chart-mode="pct">%</button>
+                  </div>
+                  <div class="chart-readout mono" id="svg-readout">—</div>
+                </div>
+              </div>
+              <div class="svg-chart-wrap" id="svg-equity-wrap"></div>
+            </section>
+
+            <div class="report-grid two">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">Distribución de retornos y evidencia estadística</h2>
+                    <p class="panel-sub">Histograma de retornos por periodo con VaR/CVaR y Cornish-Fisher · PSR y longitud mínima de track record.</p>
+                  </div>
+                </div>
+                <div class="svg-chart-wrap chart-svg-wrap" id="risk-chart-wrap"></div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">Ratios ajustados por riesgo</h2>
+                    <p class="panel-sub">Sharpe y Sortino con intervalo bootstrap 95% · Calmar, Omega, Martin, Sterling, Recovery, Gain/Pain, Tail y SQN.</p>
+                  </div>
+                </div>
+                <div class="svg-chart-wrap chart-svg-wrap" id="ratios-chart-wrap"></div>
+              </section>
+            </div>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Benchmark, captura y costes</h2>
+                  <p class="panel-sub">Dispersión de retornos frente al benchmark con alpha/beta OLS y HAC · captura alcista/bajista · composición de fricción y turnover.</p>
+                </div>
+              </div>
+              <div class="svg-chart-wrap chart-svg-wrap" id="benchmark-chart-wrap"></div>
+            </section>
+
+            <div class="report-grid two">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">Episodios de drawdown y retorno anual</h2>
+                    <p class="panel-sub">Peores caídas pico→valle con duración y recuperación · calendario anual compuesto.</p>
+                  </div>
+                </div>
+                <div class="svg-chart-wrap chart-svg-wrap" id="drawdown-chart-wrap"></div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">Retornos mensuales (%)</h2>
+                    <p class="panel-sub">Matriz año × mes y acumulado anual (estilo QuantStats).</p>
+                  </div>
+                </div>
+                <div class="table-wrap" id="monthly-heatmap-wrap"></div>
+              </section>
+            </div>
+
+            <div class="report-grid two">
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">Distribución de PnL por operación</h2>
+                    <p class="panel-sub">Histograma de PnL neto, colas, rachas y concentración de Pareto de las mayores ganancias.</p>
+                  </div>
+                </div>
+                <div class="svg-chart-wrap chart-svg-wrap" id="trades-chart-wrap"></div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h2 class="panel-title">Desglose direccional: Total / Long / Short</h2>
+                    <p class="panel-sub">PnL neto, win rate, profit factor y costes por lado en operaciones cerradas.</p>
+                  </div>
+                </div>
+                <div class="svg-chart-wrap chart-svg-wrap" id="side-chart-wrap"></div>
+              </section>
+            </div>
+          </div>
+
+          <!-- SUBTAB: FALSIFICACIÓN -->
+          <div class="subtab-panel" id="subtab-validation" role="tabpanel">
+            <section class="panel compact">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Criterios pre-registrados (Pass / Fail)</h2>
+                  <p class="panel-sub">Todas las puertas deben aprobarse simultáneamente para obtener veredicto PASS.</p>
+                </div>
+              </div>
+              <div class="gate-row" id="rep-gates"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Batería de ruptura estadística</h2>
+                  <p class="panel-sub">Pruebas contra azar, sobreajuste, fricción, latencia y regímenes de mercado.</p>
+                </div>
+              </div>
+              <div class="validation-grid" id="validation-grid"></div>
+            </section>
+          </div>
+
+          <!-- SUBTAB: GRÁFICOS PNG -->
+          <div class="subtab-panel" id="subtab-charts" role="tabpanel">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Figuras del reporte (PNG)</h2>
+                  <p class="panel-sub">Haz clic en cualquier gráfico para ampliarlo.</p>
+                </div>
+                <div class="mode-pills" id="chart-cat-pills" role="group" aria-label="Filtrar gráficos">
+                  <button type="button" class="pill-btn active" data-chart-cat="all">Todos</button>
+                  <button type="button" class="pill-btn" data-chart-cat="performance">Desempeño</button>
+                  <button type="button" class="pill-btn" data-chart-cat="robustness">Robustez OOS</button>
+                  <button type="button" class="pill-btn" data-chart-cat="stress">Estrés y nulos</button>
+                </div>
+              </div>
+              <div class="chart-gallery" id="chart-gallery"></div>
+            </section>
+          </div>
+
+          <!-- SUBTAB: OPERACIONES -->
+          <div class="subtab-panel" id="subtab-trades" role="tabpanel">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Lista de operaciones</h2>
+                  <p class="panel-sub" id="trades-sub">Últimas operaciones cerradas.</p>
+                </div>
+                <div class="head-actions">
+                  <a class="btn btn-ghost is-disabled" id="btn-export-csv" href="#" aria-disabled="true" tabindex="-1">Exportar CSV</a>
+                </div>
+              </div>
+              <div class="filter-bar">
+                <input class="control" id="tr-search" placeholder="Buscar símbolo…" aria-label="Buscar símbolo" />
+                <select class="control" id="tr-side" aria-label="Filtrar por lado">
+                  <option value="all">Lado: Todos</option>
+                  <option value="long">Long</option>
+                  <option value="short">Short</option>
+                </select>
+                <select class="control" id="tr-reason" aria-label="Filtrar por motivo">
+                  <option value="all">Motivo: Todos</option>
+                  <option value="signal">signal</option>
+                  <option value="stop_loss">stop_loss</option>
+                  <option value="stop_loss_gap">stop_loss_gap</option>
+                  <option value="take_profit">take_profit</option>
+                </select>
+                <span class="filter-count mono" id="tr-count-badge">0</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Símbolo</th>
+                      <th>Lado</th>
+                      <th>Entrada</th>
+                      <th>Salida</th>
+                      <th class="num">Ref. In</th>
+                      <th class="num">Ref. Out</th>
+                      <th class="num">Net PnL</th>
+                      <th class="num">Ret %</th>
+                      <th class="num">Barras</th>
+                      <th>Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trades-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: EJECUTAR Y PRE-REGISTRO -->
+      <section class="view" id="view-run" aria-label="Ejecutar experimento">
+        <header class="view-head">
+          <div>
+            <div class="eyebrow mono">PRE-REGISTRO · PASO 3</div>
+            <h1 class="view-title">Ejecutar experimento</h1>
+          </div>
+          <div class="mode-pills" role="group" aria-label="Presets de rigor">
+            <button type="button" class="pill-btn" data-preset="fast">Exploratorio</button>
+            <button type="button" class="pill-btn active" data-preset="standard">Estándar</button>
+            <button type="button" class="pill-btn" data-preset="strict">Riguroso</button>
+          </div>
+        </header>
+
+        <form id="run-form" class="run-layout">
+          <div class="run-main">
+            <section class="panel">
+              <h2 class="panel-title">Hipótesis y datos</h2>
+              <div class="segmented" role="radiogroup" aria-label="Origen de datos">
+                <button type="button" class="seg-btn active" data-mode="demo">Demo sintética multi-activo</button>
+                <button type="button" class="seg-btn" data-mode="real">Mis datos locales (Parquet)</button>
+              </div>
+              <input type="hidden" id="f-mode" value="demo" />
+
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field-label-row">
+                    <span>Nombre del experimento</span>
+                    <span class="holdout-pill mono" id="holdout-status-pill" hidden>DISPONIBLE</span>
+                  </span>
+                  <input class="control" id="f-name" value="demo_cruce_medias" required />
+                </label>
+                <label class="field">
+                  <span>Perfil de mercado</span>
+                  <select class="control" id="f-market"></select>
+                </label>
+                <label class="field span-2">
+                  <span>Hipótesis del edge (pre-registro)</span>
+                  <textarea class="control" id="f-hypothesis" rows="2">Captura de tendencia multi-activo mediante cruce de medias causales con gestión ATR.</textarea>
+                </label>
+                <label class="field">
+                  <span>Estrategia</span>
+                  <select class="control" id="f-strategy"></select>
+                </label>
+                <label class="field" id="field-nbars">
+                  <span>Barras sintéticas (demo / fallback)</span>
+                  <input class="control mono" type="number" id="f-nbars" value="900" min="250" max="5000" />
+                </label>
+                <label class="field">
+                  <span>Preset sintético</span>
+                  <select class="control" id="f-preset" aria-label="Preset de datos sintéticos"></select>
+                </label>
+                <label class="field span-2" id="preset-hint-row">
+                  <small class="hint" id="preset-hint">Generador determinista multi-activo con regímenes, GARCH-like y colas gruesas.</small>
+                </label>
+                <label class="field">
+                  <span>Correlación entre activos</span>
+                  <input class="control mono" type="number" id="f-corr" value="0.35" min="0" max="0.95" step="0.05" />
+                </label>
+                <label class="field">
+                  <span>Semilla aleatoria</span>
+                  <input class="control mono" type="number" id="f-seed" value="42" />
+                </label>
+                <label class="field span-2">
+                  <span>Símbolos (separados por coma)</span>
+                  <input class="control mono" id="f-symbols" value="ACTIVO_A, ACTIVO_B, ACTIVO_C" />
+                  <small class="hint" id="symbols-hint">Para datos reales, usa exactamente los símbolos ingestados en «Datos locales».</small>
+                </label>
+                <label class="field">
+                  <span>Benchmark</span>
+                  <input class="control mono" id="f-benchmark" value="ACTIVO_A" />
+                </label>
+              </div>
+
+              <div class="synthetic-actions">
+                <button type="button" class="btn btn-ghost" id="btn-preview-synthetic">Previsualizar dataset sintético</button>
+                <span class="hint" id="synthetic-preview-status"></span>
+              </div>
+              <div id="synthetic-preview-wrap" class="table-wrap" hidden></div>
+
+              <div class="local-picker" id="local-picker" hidden>
+                <span class="field-label-row"><span>Datasets locales disponibles</span></span>
+                <div class="chip-row" id="f-local-chips"></div>
+                <label class="check-line">
+                  <input type="checkbox" id="f-auto-fallback" checked />
+                  <span>Si falta algún símbolo local, generar dataset sintético automáticamente</span>
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <h2 class="panel-title">Parámetros de estrategia y cartera</h2>
+              <div class="form-grid cols-3">
+                <label class="field">
+                  <span>Capital inicial</span>
+                  <input class="control mono" type="number" id="f-capital" value="100000" min="100" step="any" />
+                </label>
+                <label class="field">
+                  <span>Modo de sizing</span>
+                  <select class="control" id="f-sizing">
+                    <option value="compounding">Compounding</option>
+                    <option value="fixed_notional">Fixed notional</option>
+                    <option value="full_equity">Full equity</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Fracción / trade</span>
+                  <input class="control mono" type="number" id="f-riskfrac" value="0.30" min="0.01" max="5" step="any" />
+                </label>
+                <label class="field">
+                  <span>Máx. posiciones</span>
+                  <input class="control mono" type="number" id="f-maxpos" value="3" min="1" max="50" />
+                </label>
+                <label class="field">
+                  <span>Apalancamiento máx.</span>
+                  <input class="control mono" type="number" id="f-leverage" value="1.0" min="0.1" max="10" step="0.1" />
+                </label>
+              </div>
+              <div class="section-divider"></div>
+              <div class="eyebrow mono" id="strategy-desc">Parámetros específicos de la estrategia</div>
+              <div class="form-grid cols-3" id="dynamic-strategy-params"></div>
+              <label class="check-line">
+                <input type="checkbox" id="f-short" checked />
+                <span>Permitir posiciones cortas (Short)</span>
+              </label>
+            </section>
+          </div>
+
+          <aside class="run-side">
+            <section class="panel sticky-side">
+              <h2 class="panel-title">Rigor de falsificación</h2>
+              <div class="form-stack">
+                <div class="two-col">
+                  <label class="field">
+                    <span>Coin Toss</span>
+                    <input class="control mono" type="number" id="f-ct" value="1000" min="100" max="5000" step="100" />
+                  </label>
+                  <label class="field">
+                    <span>Monte Carlo</span>
+                    <input class="control mono" type="number" id="f-mc" value="1000" min="100" max="5000" step="100" />
+                  </label>
+                </div>
+                <div class="two-col">
+                  <label class="field">
+                    <span>Walk-Forward</span>
+                    <input class="control mono" type="number" id="f-wf" value="5" min="2" max="12" />
+                  </label>
+                  <label class="field">
+                    <span>Holdout (%)</span>
+                    <input class="control mono" type="number" id="f-holdout-frac" value="25" min="10" max="50" />
+                  </label>
+                </div>
+
+                <details class="colmap-details">
+                  <summary>Opciones avanzadas y umbrales</summary>
+                  <div class="adv-stack">
+                    <div class="two-col">
+                      <label class="field">
+                        <span>Purge</span>
+                        <input class="control mono" type="number" id="f-purge" value="5" min="0" max="50" />
+                      </label>
+                      <label class="field">
+                        <span>Embargo</span>
+                        <input class="control mono" type="number" id="f-embargo" value="5" min="0" max="50" />
+                      </label>
+                    </div>
+                    <div class="two-col">
+                      <label class="field">
+                        <span>Trades mín.</span>
+                        <input class="control mono" type="number" id="c-min-trades" value="30" min="1" />
+                      </label>
+                      <label class="field">
+                        <span>Max DD (%)</span>
+                        <input class="control mono" type="number" id="c-max-dd" value="35" min="1" max="100" />
+                      </label>
+                    </div>
+                    <div class="two-col">
+                      <label class="field">
+                        <span>PBO máx.</span>
+                        <input class="control mono" type="number" id="c-max-pbo" value="0.30" min="0" max="1" step="0.05" />
+                      </label>
+                      <label class="field">
+                        <span>DSR mín.</span>
+                        <input class="control mono" type="number" id="c-min-dsr" value="0.95" min="0" max="1" step="0.01" />
+                      </label>
+                    </div>
+                    <div class="two-col">
+                      <label class="field">
+                        <span>Coin toss %</span>
+                        <input class="control mono" type="number" id="c-ct-pct" value="95" min="50" max="100" />
+                      </label>
+                      <label class="field">
+                        <span>WF OOS/IS</span>
+                        <input class="control mono" type="number" id="c-wf-ratio" value="0.50" min="0" max="5" step="0.05" />
+                      </label>
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              <div class="holdout-box">
+                <label class="check-line">
+                  <input type="checkbox" id="f-eval-holdout" />
+                  <span>Evaluar Holdout Vault (uso único)</span>
+                </label>
+                <p class="hint">Bloqueado en <span class="mono">registry.sqlite</span> después de la primera evaluación.</p>
+              </div>
+
+              <button class="btn btn-primary btn-block" id="btn-submit-run" type="submit">
+                Ejecutar validación
+              </button>
+              <div class="run-progress" id="run-progress" hidden><div class="run-progress-bar"></div></div>
+              <div class="run-status mono" id="run-status" hidden></div>
+            </section>
+          </aside>
+        </form>
+      </section>
+
+      <!-- VIEW: DATOS LOCALES (CATÁLOGO DE DATASETS) -->
+      <section class="view" id="view-data" aria-label="Catálogo de datos locales">
+        <header class="view-head">
+          <div>
+            <div class="eyebrow mono">CAPA 1 · CATÁLOGO DE DATOS · SHA-256</div>
+            <h1 class="view-title">Datos locales</h1>
+            <p class="view-sub">Catálogo verificable de series OHLCV normalizadas a UTC. Cada Parquet queda sellado con SHA-256, puntuado por calidad y listo para backtest.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost" id="btn-open-synthetic" type="button">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="8" r="5.4" stroke="currentColor" stroke-width="1.2" opacity="0.55"/></svg>
+              Generar sintéticos
+            </button>
+            <button class="btn btn-primary" id="btn-open-upload" type="button">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M8 10.5V2.5M4.8 5.4L8 2.2l3.2 3.2M2.5 10.5v2.2c0 .5.4.8.8.8h9.4c.4 0 .8-.3.8-.8v-2.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Subir archivo
+            </button>
+          </div>
+        </header>
+
+        <section class="data-kpi-strip" id="data-kpis" aria-label="Resumen del catálogo"></section>
+
+        <section class="panel data-catalog-panel">
+          <div class="data-toolbar">
+            <div class="data-search">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <input class="control" id="ds-search" placeholder="Buscar símbolo, mercado o archivo origen…" aria-label="Buscar dataset" autocomplete="off" />
+            </div>
+            <div class="data-filter-pills" id="ds-type-pills" role="group" aria-label="Filtrar por origen">
+              <button type="button" class="pill-btn active" data-ds-type="all">Todos <span class="mono" id="ds-count-all">0</span></button>
+              <button type="button" class="pill-btn" data-ds-type="local">Reales <span class="mono" id="ds-count-local">0</span></button>
+              <button type="button" class="pill-btn" data-ds-type="synthetic">Sintéticos <span class="mono" id="ds-count-synthetic">0</span></button>
+              <button type="button" class="pill-btn" data-ds-type="issues">Con avisos <span class="mono" id="ds-count-issues">0</span></button>
+            </div>
+            <div class="data-toolbar-right">
+              <select class="control" id="ds-market-filter" aria-label="Filtrar por mercado">
+                <option value="all">Mercado: Todos</option>
+              </select>
+              <select class="control" id="ds-sort" aria-label="Ordenar datasets">
+                <option value="symbol">Orden: Símbolo A–Z</option>
+                <option value="quality">Mejor calidad</option>
+                <option value="bars">Más barras</option>
+                <option value="recent">Más recientes</option>
+                <option value="return">Mayor retorno</option>
+              </select>
+              <span class="filter-count mono" id="ds-count-badge">0</span>
+            </div>
+          </div>
+
+          <div id="datasets-grid" class="datasets-grid"></div>
+
+          <div id="datasets-no-results" class="data-no-results" hidden>
+            <p>Ningún dataset coincide con el filtro actual.</p>
+            <button class="btn btn-ghost btn-xs" id="btn-clear-ds-filters" type="button">Limpiar filtros</button>
+          </div>
+
+          <div id="datasets-empty" class="data-empty" hidden>
+            <div class="data-empty-art" aria-hidden="true">
+              <svg viewBox="0 0 120 72" width="120" height="72" fill="none">
+                <rect x="8" y="44" width="22" height="22" rx="4" stroke="currentColor" stroke-width="1.4" opacity="0.5"/>
+                <rect x="36" y="24" width="22" height="42" rx="4" stroke="currentColor" stroke-width="1.4" opacity="0.7"/>
+                <rect x="64" y="10" width="22" height="56" rx="4" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M14 36l18-12 16 6 20-22 18 4 16-8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="48" cy="30" r="2.4" fill="currentColor"/>
+                <circle cx="68" cy="12" r="2.4" fill="currentColor"/>
+                <circle cx="104" cy="4" r="2.4" fill="currentColor"/>
+              </svg>
+            </div>
+            <h2 class="data-empty-title">Tu catálogo de datos está vacío</h2>
+            <p class="data-empty-desc">Elige un camino para empezar. Todo se procesa y se guarda en tu máquina: nada sale de <span class="mono">127.0.0.1</span>.</p>
+            <div class="data-empty-paths">
+              <button type="button" class="data-path-card" id="btn-empty-upload">
+                <span class="data-path-icon upload" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" width="18" height="18" fill="none"><path d="M8 10.5V2.5M4.8 5.4L8 2.2l3.2 3.2M2.5 10.5v2.2c0 .5.4.8.8.8h9.4c.4 0 .8-.3.8-.8v-2.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="data-path-title">Subir mi archivo OHLCV</span>
+                <span class="data-path-desc">CSV, XLSX o Parquet. Asistente de 5 pasos con mapeo de columnas, validación de integridad y sello SHA-256.</span>
+                <span class="data-path-cta mono">Abrir asistente →</span>
+              </button>
+              <button type="button" class="data-path-card" id="btn-empty-synthetic">
+                <span class="data-path-icon synth" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" width="18" height="18" fill="none"><path d="M8 1.8l1.6 4.1 4.4.3-3.4 2.8 1.1 4.2L8 10.8l-3.7 2.4 1.1-4.2L2 6.2l4.4-.3L8 1.8z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="data-path-title">Generar datos sintéticos</span>
+                <span class="data-path-desc">Series multi-activo reproducibles (regímenes Markov, GARCH-like, colas Student-t) con vista previa en vivo.</span>
+                <span class="data-path-cta mono">Configurar generador →</span>
+              </button>
+              <button type="button" class="data-path-card" id="btn-empty-demo">
+                <span class="data-path-icon demo" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" width="18" height="18" fill="none"><path d="M4.5 3.2L12.5 8L4.5 12.8V3.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="data-path-title">Probar con la demo integrada</span>
+                <span class="data-path-desc">Lanza un experimento de falsificación completo sin guardar Parquet. Ideal para ver el motor en acción.</span>
+                <span class="data-path-cta mono">Ir a Ejecutar →</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- VIEW: REGISTRO -->
+      <section class="view" id="view-registry" aria-label="Registro de experimentos">
+        <header class="view-head">
+          <div>
+            <div class="eyebrow mono">REGISTRY.SQLITE · N_TRIALS</div>
+            <h1 class="view-title">Registro de intentos</h1>
+          </div>
+        </header>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Comparar dos experimentos</h2>
+              <p class="panel-sub">Curvas normalizadas (base 100) y contraste de métricas de riesgo, falsificación y fricción.</p>
+            </div>
+          </div>
+          <div class="compare-bar">
+            <select class="control" id="cmp-a" aria-label="Experimento A"></select>
+            <span class="mono" style="color:var(--ink-3)">vs</span>
+            <select class="control" id="cmp-b" aria-label="Experimento B"></select>
+            <button class="btn btn-primary" id="btn-compare" type="button">Comparar</button>
+          </div>
+          <div id="compare-chart-wrap" class="svg-chart-wrap" hidden></div>
+          <div id="compare-result" class="table-wrap" hidden></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <p class="panel-sub">Todos los intentos —incluidos los descartados— quedan registrados para calcular PBO y Deflated Sharpe Ratio (DSR).</p>
+          </div>
+          <div class="filter-bar">
+            <input class="control" id="reg-search" placeholder="Buscar experimento…" aria-label="Buscar experimento" />
+            <select class="control" id="reg-verdict" aria-label="Filtrar por veredicto">
+              <option value="all">Veredicto: Todos</option>
+              <option value="PASS">PASS</option>
+              <option value="FAIL">FAIL</option>
+            </select>
+            <select class="control" id="reg-strategy" aria-label="Filtrar por estrategia">
+              <option value="all">Estrategia: Todas</option>
+            </select>
+            <span class="filter-count mono" id="reg-count-badge">0</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Trial</th>
+                  <th>Experimento</th>
+                  <th>Estrategia</th>
+                  <th>Fase</th>
+                  <th>Veredicto</th>
+                  <th class="num">Sharpe</th>
+                  <th class="num">Retorno</th>
+                  <th class="num">Max DD</th>
+                  <th class="num">Trades</th>
+                  <th>Fecha UTC</th>
+                </tr>
+              </thead>
+              <tbody id="registry-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- Lightbox for charts -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Vista ampliada" hidden>
+    <div class="lightbox-backdrop" id="lightbox-close"></div>
+    <div class="lightbox-card">
+      <div class="lightbox-head">
+        <span id="lightbox-title">Gráfico</span>
+        <button class="btn btn-ghost" id="lightbox-btn-close" type="button">Cerrar (Esc)</button>
+      </div>
+      <img id="lightbox-img" alt="" />
+    </div>
+  </div>
+
+  <!-- Dataset detail drawer -->
+  <div class="drawer-layer" id="dataset-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer-backdrop" data-close-drawer="1"></div>
+    <aside class="drawer-panel">
+      <header class="drawer-head">
+        <div class="drawer-head-text">
+          <div class="eyebrow mono">FICHA DEL DATASET</div>
+          <div class="drawer-title-row">
+            <h2 class="drawer-title" id="drawer-title">—</h2>
+            <span id="drawer-source-badge" class="ds-source-badge local">Local</span>
+          </div>
+          <div id="drawer-subtitle" class="drawer-sub mono">—</div>
+        </div>
+        <button class="btn btn-ghost btn-icon" id="drawer-close" type="button" aria-label="Cerrar ficha">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="drawer-body" id="drawer-body"></div>
+    </aside>
+  </div>
+
+  <!-- Upload wizard modal (5 pasos) -->
+  <div class="modal-layer" id="upload-modal" role="dialog" aria-modal="true" aria-labelledby="wizard-heading" hidden>
+    <div class="modal-backdrop" data-close-upload="1"></div>
+    <div class="modal-card modal-wizard">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow mono">INGESTA · CSV / XLSX / PARQUET</div>
+          <h2 class="modal-title" id="wizard-heading">Subir dataset OHLCV</h2>
+        </div>
+        <button class="btn btn-ghost btn-icon" id="wizard-close" type="button" aria-label="Cerrar asistente">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <ol class="wiz-steps" id="wiz-steps" aria-label="Pasos de ingesta">
+        <li data-wstep="1"><span class="wiz-num mono">1</span><span class="wiz-lbl">Archivo</span></li>
+        <li data-wstep="2"><span class="wiz-num mono">2</span><span class="wiz-lbl">Mapeo</span></li>
+        <li data-wstep="3"><span class="wiz-num mono">3</span><span class="wiz-lbl">Validación</span></li>
+        <li data-wstep="4"><span class="wiz-num mono">4</span><span class="wiz-lbl">Identidad</span></li>
+        <li data-wstep="5"><span class="wiz-num mono">5</span><span class="wiz-lbl">Resultado</span></li>
+      </ol>
+      <div class="modal-body" id="wizard-body"></div>
+      <footer class="modal-foot modal-foot-inline" id="wizard-footer"></footer>
+    </div>
+  </div>
+
+  <!-- Synthetic generator modal -->
+  <div class="modal-layer" id="synthetic-modal" role="dialog" aria-modal="true" aria-labelledby="synthetic-heading" hidden>
+    <div class="modal-backdrop" data-close-synthetic="1"></div>
+    <div class="modal-card modal-synthetic">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow mono">LABORATORIO SINTÉTICO · DETERMINISTA</div>
+          <h2 class="modal-title" id="synthetic-heading">Generar datasets sintéticos</h2>
+        </div>
+        <button class="btn btn-ghost btn-icon" id="synthetic-close" type="button" aria-label="Cerrar generador">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <form id="synthetic-form" class="modal-body synthetic-form" novalidate>
+        <div class="syn-layout">
+          <div class="syn-controls">
+            <div class="form-grid">
+              <label class="field span-2">
+                <span>Símbolos (separados por coma)</span>
+                <input class="control mono" id="g-symbols" value="ACTIVO_A, ACTIVO_B, ACTIVO_C" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Mercado</span>
+                <select class="control" id="g-market"></select>
+              </label>
+              <label class="field">
+                <span>Preset sintético</span>
+                <select class="control" id="g-preset" aria-label="Preset de datos sintéticos"></select>
+              </label>
+              <label class="field">
+                <span>Barras</span>
+                <input class="control mono" type="number" id="g-bars" value="900" min="250" max="5000" />
+              </label>
+              <label class="field">
+                <span>Semilla</span>
+                <input class="control mono" type="number" id="g-seed" value="42" />
+              </label>
+              <label class="field span-2">
+                <span>Correlación objetivo entre activos</span>
+                <input class="control mono" type="number" id="g-corr" value="0.35" min="0" max="0.95" step="0.05" />
+              </label>
+            </div>
+            <small class="hint" id="g-preset-hint"></small>
+            <div class="syn-overwrite-note" id="syn-overwrite-note" hidden></div>
+            <div class="run-status mono" id="synthetic-status" hidden></div>
+          </div>
+          <div class="syn-preview-pane">
+            <div class="syn-preview-head">
+              <span class="eyebrow mono">VISTA PREVIA EN VIVO</span>
+              <button class="btn btn-ghost btn-xs" id="btn-refresh-syn-preview" type="button">Actualizar</button>
+            </div>
+            <div id="syn-preview" class="syn-preview">
+              <div class="syn-preview-placeholder">Calculando previsualización…</div>
+            </div>
+          </div>
+        </div>
+        <footer class="modal-foot syn-foot">
+          <span class="hint">Se guardan como Parquet con SHA-256 en <span class="mono">datos/procesado</span>.</span>
+          <div class="modal-foot-actions">
+            <button class="btn btn-ghost" type="button" id="btn-cancel-synthetic">Cancelar</button>
+            <button class="btn btn-primary" id="btn-generate-synthetic" type="submit">Generar y guardar Parquet</button>
+          </div>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm dialog -->
+  <div class="modal-layer" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" hidden>
+    <div class="modal-backdrop" data-confirm-cancel="1"></div>
+    <div class="modal-card modal-confirm">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow mono" id="confirm-eyebrow">CONFIRMACIÓN</div>
+          <h2 class="modal-title" id="confirm-title">¿Confirmar acción?</h2>
+        </div>
+        <button class="btn btn-ghost btn-icon" id="confirm-x" type="button" aria-label="Cerrar">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <p class="confirm-message" id="confirm-message"></p>
+        <div class="confirm-details mono" id="confirm-details" hidden></div>
+      </div>
+      <footer class="modal-foot modal-foot-inline">
+        <span></span>
+        <div class="modal-foot-actions">
+          <button class="btn btn-ghost" id="confirm-cancel" type="button">Cancelar</button>
+          <button class="btn btn-primary" id="confirm-ok" type="button">Confirmar</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=8"></script>
+</body>
+</html>

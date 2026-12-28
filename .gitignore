@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+datos/crudo/*
+!datos/crudo/.gitkeep
+datos/procesado/*
+!datos/procesado/.gitkeep
+datos/holdout/*
+!datos/holdout/.gitkeep
+datos/metadata/*
+!datos/metadata/.gitkeep
+resultados/*
+!resultados/.gitkeep
