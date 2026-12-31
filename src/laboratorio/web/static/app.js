@@ -6,6 +6,7 @@ const state = {
   chartMode: "equity",
   chartCategory: "all",
   activeSubtab: "summary",
+  stressFilter: "all",
   dsFilters: { search: "", type: "all", market: "all", sort: "symbol" },
   drawer: { symbol: null, data: null, tab: "summary", loading: false, error: "" },
   wizard: freshWizardState(),
@@ -1209,11 +1210,12 @@ function renderTradesChart(ctx) {
     const pad = (mx - mn) * 0.06;
     mn -= pad;
     mx += pad;
-    const nBins = clamp(Math.ceil(Math.sqrt(pnl.length) * 1.35), 7, 22);
+    const nBins = clamp(Math.ceil(Math.sqrt(pnl.length) * 1.6), 8, 24);
     const hist = histogramBins(pnl, nBins);
     const xOf = (v) => PX0 + ((v - mn) / (mx - mn)) * (PX1 - PX0);
     const yOf = (c) => PY1 - (c / hist.maxCount) * (PY1 - PY0);
     const barW = (PX1 - PX0) / hist.bins.length;
+    const barDrawW = Math.min(barW - 1.8, 46);
     [0, Math.round(hist.maxCount / 2), hist.maxCount].forEach((tick) => {
       const y = yOf(tick);
       out += `<line x1="${PX0}" y1="${y.toFixed(1)}" x2="${PX1}" y2="${y.toFixed(1)}" stroke="${tick === 0 ? "rgba(255,255,255,0.14)" : SVG.soft}"${tick ? ' stroke-dasharray="2,4"' : ""}/>`;
@@ -1229,7 +1231,7 @@ function renderTradesChart(ctx) {
       const h = Math.max(1.5, PY1 - y);
       const mid = (b.lo + b.hi) / 2;
       const fill = mid < 0 ? "rgba(226,92,103,0.55)" : "rgba(47,185,133,0.55)";
-      out += `<rect x="${(PX0 + i * barW + 0.9).toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(1, barW - 1.8).toFixed(2)}" height="${h.toFixed(2)}" rx="2" fill="${fill}"/>`;
+      out += `<rect x="${(PX0 + i * barW + (barW - barDrawW) / 2).toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(1, barDrawW).toFixed(2)}" height="${h.toFixed(2)}" rx="2" fill="${fill}"/>`;
     });
     niceTicks(mn, mx, 6).filter((t) => t >= mn && t <= mx).forEach((t) => {
       const x = xOf(t);
@@ -1607,6 +1609,7 @@ async function loadExperiment(expId) {
   renderTradesChart(chartCtx);
   renderSideBreakdownChart(chartCtx);
 
+  renderStressOverview(data);
   renderValidationCards(validation, manifest, config);
   renderChartGallery();
   renderTradesTable();
@@ -1763,6 +1766,282 @@ function renderValidationCards(validation, manifest = {}, config = {}) {
       </div>`;
     })
     .join("");
+}
+
+/* ===== part_09_stress_overview.js ===== */
+/* Resumen de 16 pruebas de estrés. Solo frontend: usa datos que ya devuelve /api/experiments/{id}.
+   official = clave de manifest.checks: esas 7 deciden el veredicto PASS/FAIL. Las otras 9 son orientativas. */
+const STRESS_GROUPS = [
+  ["luck", "Suerte", "¿Fue habilidad o azar?"],
+  ["fit", "Sobreajuste", "¿Funciona fuera de los datos con los que se ajustó?"],
+  ["risk", "Riesgo", "¿La ganancia compensa el riesgo asumido?"],
+  ["real", "Mundo real", "¿Aguanta costes, retrasos y otros mercados?"],
+];
+
+/* Umbrales de las pruebas orientativas (editar aquí). Los oficiales vienen del pre-registro. */
+const STRESS_LIMITS = {
+  neighborsPositivePct: 80,
+  ratiosNeeded: 3,
+  ratios: { Sortino: 1, Calmar: 0.5, Omega: 1.2, SQN: 1.6 },
+  regimesNeeded: 2,
+};
+
+function buildStressTests(data) {
+  const val = data.validation || {};
+  const checks = data.manifest?.checks || {};
+  const crit = data.config?.pass_fail_criteria || {};
+  const m = data.metrics || {};
+  const ra = m.risk_adjusted || {};
+  const dist = m.distribution_and_trades || {};
+  const ct = val.coin_toss || {};
+  const out = val.outliers || {};
+  const drop = val.silent_failure?.results || {};
+  const wf = val.walk_forward || {};
+  const pbo = val.pbo || {};
+  const dsr = val.dsr || {};
+  const mc = val.monte_carlo || {};
+  const fric = val.friction_2x || {};
+  const lag = val.timing_latency?.forward_latency || {};
+  const reg = val.regimes || {};
+
+  const official = (key) => (checks[key] === true ? "pass" : checks[key] === false ? "fail" : "na");
+  const judge = (known, ok) => (!known ? "na" : ok ? "pass" : "fail");
+
+  const grid = safeArr(val.heatmap_2d?.z).map(safeArr);
+  const cells = grid.flat().filter(isNum);
+  const goodPct = cells.length ? (cells.filter((v) => v > 0).length / cells.length) * 100 : null;
+
+  const ratios = Object.entries({ Sortino: ra.sortino, Calmar: ra.calmar, Omega: ra.omega, SQN: dist.sqn }).map(
+    ([label, value]) => ({ label, value, min: STRESS_LIMITS.ratios[label], ok: isNum(value) && value >= STRESS_LIMITS.ratios[label] })
+  );
+  const ratiosOk = ratios.filter((r) => r.ok).length;
+
+  const regimes = [["Alcista", reg.alcista], ["Lateral", reg.lateral], ["Bajista", reg.bajista]]
+    .filter(([, r]) => isNum(r?.total_return))
+    .map(([label, r]) => ({ label, value: r.total_return }));
+  const regimesOk = regimes.filter((r) => r.value > 0).length;
+
+  // La API envía como máximo las últimas 500 operaciones: con más, el reparto por activo sería parcial.
+  const trades = safeArr(data.trades);
+  const complete = trades.length > 0 && trades.length === data.trades_count;
+  const bySymbol = safeArr(data.config?.symbols).map((label) => ({
+    label,
+    value: sum(trades.filter((t) => t.symbol === label).map((t) => Number(t.net_pnl) || 0)),
+  }));
+  const spread = complete && bySymbol.length > 1;
+  const withoutBest = spread ? sum(bySymbol.map((s) => s.value)) - Math.max(...bySymbol.map((s) => s.value)) : null;
+
+  const ddLimit = crit.max_drawdown_limit ?? 0.35;
+  const mdd = m.risk?.max_drawdown_pct;
+  const minTrades = crit.min_trades ?? 30;
+
+  return [
+    {
+      id: "sample", group: "luck", official: "min_trades", status: official("min_trades"),
+      title: "Tamaño de muestra", question: "¿Hay operaciones suficientes para sacar conclusiones?",
+      main: fmtInt(dist.n_trades), rule: `mínimo ${minTrades} operaciones`,
+      viz: stressBar(dist.n_trades, minTrades, minTrades * 3),
+    },
+    {
+      id: "coin", group: "luck", official: "coin_toss_p95", status: official("coin_toss_p95"),
+      title: "Lanzar una moneda", question: "¿Gana a entradas al azar con la misma exposición?",
+      main: isNum(ct.percentile_rank) ? `${fmtNum(ct.percentile_rank, 1)}%` : "—",
+      rule: `supera al menos al ${fmtNum(crit.min_coin_toss_percentile ?? 95, 0)}% de ${fmtInt(ct.n_simulations)}`,
+      viz: stressBar(ct.percentile_rank, crit.min_coin_toss_percentile ?? 95, 100),
+    },
+    {
+      id: "noluck", group: "luck", status: judge(isNum(out.n_trimmed_each_side), out.without_top_winners_return > 0),
+      title: "Sin golpes de suerte", question: "¿Sigue ganando sin su mejor 5% de operaciones?",
+      main: isNum(out.n_trimmed_each_side) ? fmtPct(out.without_top_winners_return) : "—", rule: "retorno mayor que 0",
+      viz: stressColumns([["Todas", out.base_return], ["Sin top 5%", out.without_top_winners_return]], fmtPct),
+    },
+    {
+      id: "missed", group: "luck", status: judge(isNum(drop.drop_10pct?.p5_return), drop.drop_10pct?.p5_return > 0),
+      title: "Operaciones perdidas", question: "¿Y si se te escapa un 10% de las operaciones?",
+      main: fmtPct(drop.drop_10pct?.p5_return), rule: "caso malo (p5) mayor que 0",
+      viz: stressColumns([["−5%", drop.drop_5pct?.p5_return], ["−10%", drop.drop_10pct?.p5_return], ["−20%", drop.drop_20pct?.p5_return]], fmtPct),
+    },
+    {
+      id: "neighbors", group: "fit", status: judge(cells.length > 1, goodPct >= STRESS_LIMITS.neighborsPositivePct),
+      title: "Parámetros vecinos", question: "¿Funciona también con ajustes parecidos (±20%)?",
+      main: cells.length ? `${cells.filter((v) => v > 0).length} de ${cells.length}` : "—",
+      rule: `al menos ${STRESS_LIMITS.neighborsPositivePct}% con Sharpe mayor que 0`,
+      viz: stressHeat(grid),
+    },
+    {
+      id: "walk", group: "fit", official: "wf_ratio", status: official("wf_ratio"),
+      title: "Walk-forward", question: "¿Rinde en tramos futuros que no había visto?",
+      main: isNum(wf.oos_is_ratio) ? `${fmtNum(wf.oos_is_ratio, 2)}x` : "—",
+      rule: `nuevo / conocido ≥ ${fmtNum(crit.min_wf_oos_is_ratio ?? 0.5, 2)}x`,
+      viz: stressColumns(safeArr(wf.windows).map((w) => [`T${w.window}`, w.oos_sharpe]), fmtNum),
+    },
+    {
+      id: "pbo", group: "fit", official: "pbo_limit", status: official("pbo_limit"),
+      title: "Prob. de sobreajuste (PBO)", question: "¿El mejor ajuste ganó por casualidad?",
+      main: fmtPct(pbo.pbo, 0), rule: `máximo ${fmtPct(crit.max_pbo ?? 0.3, 0)}`,
+      viz: stressBar(pbo.pbo, crit.max_pbo ?? 0.3, 1),
+    },
+    {
+      id: "dsr", group: "fit", official: "dsr_limit", status: official("dsr_limit"),
+      title: "Sharpe corregido (DSR)", question: "¿Es bueno contando todos los intentos hechos?",
+      main: fmtNum(dsr.dsr, 2), rule: `mínimo ${fmtNum(crit.min_dsr ?? 0.95, 2)} · intentos: ${fmtInt(dsr.n_trials)}`,
+      viz: stressBar(dsr.dsr, crit.min_dsr ?? 0.95, 1),
+    },
+    {
+      id: "monte", group: "risk", status: judge(isNum(mc.mdd_p95) && mc.n_simulations > 0, Math.abs(mc.mdd_p95) <= ddLimit),
+      title: "Monte Carlo", question: "¿Qué caída puede venir si cambia el orden de los días?",
+      main: fmtPct(mc.mdd_p95, 1), rule: `caso malo (p95) dentro del ${fmtPct(ddLimit, 0)}`,
+      viz: stressBar(Math.abs(mc.mdd_p95), ddLimit, ddLimit * 1.5),
+    },
+    {
+      id: "sharpe", group: "risk", status: judge(isNum(ra.sharpe_ci_95_low), ra.sharpe_ci_95_low > 0),
+      title: "Ratio de Sharpe", question: "¿Es positivo incluso en su estimación baja?",
+      main: fmtNum(ra.sharpe, 2), rule: "todo el intervalo 95% sobre 0",
+      viz: stressRange(ra.sharpe_ci_95_low, ra.sharpe, ra.sharpe_ci_95_high),
+    },
+    {
+      id: "ratios", group: "risk", status: judge(ratios.every((r) => isNum(r.value)), ratiosOk >= STRESS_LIMITS.ratiosNeeded),
+      title: "Otras medidas de riesgo", question: "¿Coinciden otras formas de ajustar por riesgo?",
+      main: ratios.some((r) => isNum(r.value)) ? `${ratiosOk} de ${ratios.length}` : "—",
+      rule: `al menos ${STRESS_LIMITS.ratiosNeeded} sobre su mínimo`,
+      viz: stressChips(ratios),
+    },
+    {
+      id: "drawdown", group: "risk", official: "max_drawdown", status: official("max_drawdown"),
+      title: "Caída máxima", question: "¿La peor caída fue soportable?",
+      main: fmtPct(mdd, 1), rule: `límite ${fmtPct(ddLimit, 0)}`,
+      viz: stressBar(Math.abs(mdd), ddLimit, ddLimit * 1.5),
+    },
+    {
+      id: "costs", group: "real", official: "friction_2x", status: official("friction_2x"),
+      title: "Costes dobles", question: "¿Sobrevive si comisiones y slippage se duplican?",
+      main: fmtPct(fric.total_return), rule: "retorno y Sharpe mayores que 0",
+      viz: stressColumns([["Costes ×1", m.performance?.total_return], ["Costes ×2", fric.total_return]], fmtPct),
+    },
+    {
+      id: "delay", group: "real", status: judge(isNum(lag["lag_+1"]?.sharpe), lag["lag_+1"]?.sharpe > 0),
+      title: "Entrar tarde", question: "¿Y si la orden llega una barra después?",
+      main: isNum(lag["lag_+1"]?.sharpe) ? `SR ${fmtNum(lag["lag_+1"].sharpe, 2)}` : "—", rule: "Sharpe mayor que 0 con +1 barra",
+      viz: stressColumns([0, 1, 2, 3].map((k) => [`+${k}`, lag[`lag_+${k}`]?.sharpe]), fmtNum),
+    },
+    {
+      id: "regimes", group: "real", status: judge(regimes.length === 3, regimesOk >= STRESS_LIMITS.regimesNeeded),
+      title: "Tipos de mercado", question: "¿Gana cuando el mercado sube, baja o no se mueve?",
+      main: regimes.length ? `${regimesOk} de ${regimes.length}` : "—",
+      rule: `gana en al menos ${STRESS_LIMITS.regimesNeeded}`,
+      viz: stressColumns(regimes.map((r) => [r.label, r.value]), fmtPct),
+    },
+    {
+      id: "spread", group: "real", status: judge(spread, withoutBest > 0),
+      title: "Diversificación", question: "¿Sigue ganando sin su mejor activo?",
+      main: spread ? fmtSignedMoney(withoutBest) : "—",
+      rule: spread
+        ? `resto mayor que 0 · corr. benchmark ${fmtNum(m.benchmark?.correlation, 2)}`
+        : bySymbol.length < 2 ? "requiere 2 activos o más" : "requiere la lista completa de operaciones",
+      viz: spread ? stressColumns(bySymbol.map((s) => [s.label, s.value]), fmtSignedMoney) : "",
+    },
+  ];
+}
+
+/* Barra con marca de umbral (reutiliza .threshold-bar) */
+function stressBar(value, limit, max) {
+  if (!isNum(value) || !isNum(limit)) return "";
+  const pos = (v) => clamp((Number(v) / max) * 100, 0, 100).toFixed(1);
+  return `<div class="threshold-bar"><span class="threshold-fill" style="width:${pos(value)}%"></span><span class="threshold-mark" style="left:${pos(limit)}%"></span></div>`;
+}
+
+/* Columnas hacia arriba (gana) o hacia abajo (pierde) desde una línea de cero */
+function stressColumns(rows, fmt) {
+  const ok = rows.filter(([, v]) => isNum(v));
+  if (!ok.length) return "";
+  const top = Math.max(...ok.map(([, v]) => Math.abs(v)), 1e-12);
+  return `<div class="stress-cols">${ok
+    .map(([label, v]) => {
+      const h = Math.max(4, (Math.abs(v) / top) * 100).toFixed(0);
+      return `<div class="stress-col" title="${escapeHtml(label)}: ${escapeHtml(fmt(v))}">
+        <span class="stress-half up">${v > 0 ? `<i style="height:${h}%"></i>` : ""}</span>
+        <span class="stress-half down">${v > 0 ? "" : `<i style="height:${h}%"></i>`}</span>
+        <small>${escapeHtml(label)}</small></div>`;
+    })
+    .join("")}</div>`;
+}
+
+/* Intervalo de confianza con marca en cero */
+function stressRange(low, mid, high) {
+  if (![low, mid, high].every(isNum)) return "";
+  const lim = Math.max(Math.abs(low), Math.abs(high), 0.5) * 1.1;
+  const pos = (v) => (((Number(v) + lim) / (2 * lim)) * 100).toFixed(1);
+  return `<div class="stress-range">
+    <span class="stress-range-line" style="left:${pos(low)}%;right:${(100 - pos(high)).toFixed(1)}%"></span>
+    <span class="stress-range-dot" style="left:${pos(mid)}%"></span><span class="stress-range-zero"></span>
+    <small>${fmtNum(low, 2)} a ${fmtNum(high, 2)}</small><small class="mid">0</small></div>`;
+}
+
+/* Un cuadro por combinación: lleno = Sharpe positivo, hueco = negativo */
+function stressHeat(rows) {
+  if (!rows.length) return "";
+  return `<div class="stress-heat" style="grid-template-columns:repeat(${rows[0].length},1fr)">${rows
+    .flat()
+    .map((v) => `<i class="${isNum(v) ? (v > 0 ? "pos" : "neg") : ""}" title="Sharpe ${fmtNum(v, 2)}"></i>`)
+    .join("")}</div>`;
+}
+
+function stressChips(list) {
+  if (!list.some((r) => isNum(r.value))) return "";
+  return `<div class="stress-chips">${list
+    .map((r) => `<span class="${r.ok ? "pass" : "fail"}" title="mínimo ${fmtNum(r.min, 1)}">${r.ok ? "✓" : "✕"} ${r.label} ${fmtNum(r.value, 2)}</span>`)
+    .join("")}</div>`;
+}
+
+function renderStressOverview(data) {
+  const root = document.getElementById("stress-root");
+  const tests = buildStressTests(data);
+  const known = tests.filter((t) => t.status !== "na");
+  const passed = known.filter((t) => t.status === "pass").length;
+  const filter = state.stressFilter || "all";
+  const STATE_LABEL = { pass: "✓ SUPERADA", fail: "✕ FALLA", na: "SIN DATOS" };
+  document.getElementById("subtab-stress-count").textContent = `${passed}/${known.length}`;
+
+  const card = (t) => `
+    <article class="stress-card ${t.status}" data-stress="${t.id}">
+      <div class="stress-card-head"><h3>${t.title}</h3><span class="val-state ${t.status}">${STATE_LABEL[t.status]}</span></div>
+      <p>${t.question}</p>
+      <strong class="mono">${escapeHtml(t.main)}</strong>
+      <div class="stress-viz">${t.status === "na" ? "" : t.viz}</div>
+      <footer><span>${escapeHtml(t.rule)}</span>${t.official ? `<b title="Cuenta para el veredicto PASS/FAIL">Oficial</b>` : ""}</footer>
+    </article>`;
+
+  const groups = STRESS_GROUPS.map(([key, name, question]) => {
+    const all = tests.filter((t) => t.group === key);
+    const shown = all.filter((t) => filter === "all" || (filter === "fail" ? t.status === "fail" : t.official));
+    return { key, name, question, all, shown, ok: all.filter((t) => t.status === "pass").length };
+  });
+
+  root.innerHTML = `
+    <section class="panel stress-summary">
+      <div class="stress-score"><strong class="mono">${passed}<span>/${known.length}</span></strong><p>pruebas superadas</p></div>
+      <div class="stress-meters">${groups
+        .map((g) => `<div class="stress-meter"><span>${g.name}</span><div>${g.all.map((t) => `<i class="${t.status}" title="${t.title}"></i>`).join("")}</div><b class="mono">${g.ok}/${g.all.length}</b></div>`)
+        .join("")}</div>
+      <div class="stress-side">
+        <div class="mode-pills" role="group" aria-label="Filtrar pruebas">${[["all", "Todas"], ["fail", "Fallidas"], ["official", "Oficiales"]]
+          .map(([k, label]) => `<button type="button" class="pill-btn ${filter === k ? "active" : ""}" aria-pressed="${filter === k}" data-stress-filter="${k}">${label}</button>`)
+          .join("")}</div>
+        <p>El veredicto PASS/FAIL depende solo de las 7 oficiales. Las demás orientan.</p>
+      </div>
+    </section>
+    ${groups
+      .filter((g) => g.shown.length)
+      .map((g) => `<section class="stress-group"><header><h2 class="panel-title">${g.name}</h2><p class="panel-sub">${g.question}</p></header><div class="stress-grid">${g.shown.map(card).join("")}</div></section>`)
+      .join("")}`;
+
+  root.onclick = (e) => {
+    const btn = e.target.closest("[data-stress-filter]");
+    if (!btn) return;
+    state.stressFilter = btn.dataset.stressFilter;
+    renderStressOverview(data);
+    root.querySelector(`[data-stress-filter="${state.stressFilter}"]`)?.focus();
+  };
 }
 
 function renderChartGallery() {
@@ -4210,9 +4489,407 @@ function wireDataEvents() {
 (async function init() {
   wireEvents();
   wireDataEvents();
+  wireLiveEvents();
   try {
     await refreshOverview();
   } catch (err) {
     showToast(`No se pudo conectar con la API local: ${err.message}`, true);
   }
 })();
+
+/* ===== part_live_trading.js ===== */
+const liveState = {
+  connected: false,
+  ws: null,
+  wsUrl: null,
+  reconnectTimer: null,
+  pollTimer: null,
+};
+
+function liveWsUrl() {
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const host = window.location.host;
+  return `${proto}//${host}/api/live/ws`;
+}
+
+function liveApiUrl(path) {
+  return `/api/live${path}`;
+}
+
+async function liveFetchStatus() {
+  try {
+    const data = await apiGet(liveApiUrl("/status"));
+    updateLiveStatusUI(data);
+    return data;
+  } catch (err) {
+    // Silently ignore if not connected; UI shows disconnected state
+    if (liveState.connected) {
+      liveSetConnected(false);
+      showToast("Conexión al venue perdida", true);
+    }
+    return null;
+  }
+}
+
+async function liveFetchAccount() {
+  try {
+    const data = await apiGet(liveApiUrl("/account"));
+    renderLiveAccount(data);
+  } catch (err) {
+    console.error("Error fetching account:", err);
+  }
+}
+
+async function liveFetchPositions() {
+  try {
+    const data = await apiGet(liveApiUrl("/positions"));
+    renderLivePositions(data);
+    document.getElementById("live-kpi-positions").textContent = data.length;
+  } catch (err) {
+    console.error("Error fetching positions:", err);
+  }
+}
+
+async function liveFetchOrders() {
+  try {
+    const data = await apiGet(liveApiUrl("/orders"));
+    renderLiveOrders(data);
+    document.getElementById("live-kpi-orders").textContent = `${data.length} órdenes`;
+  } catch (err) {
+    console.error("Error fetching orders:", err);
+  }
+}
+
+async function liveRefreshAll() {
+  await Promise.all([
+    liveFetchStatus(),
+    liveFetchAccount(),
+    liveFetchPositions(),
+    liveFetchOrders(),
+  ]);
+}
+
+function liveSetConnected(connected) {
+  liveState.connected = connected;
+  const chip = document.getElementById("live-status-chip");
+  const dot = document.getElementById("live-status-dot");
+  const text = document.getElementById("live-status-text");
+  const btnConnect = document.getElementById("btn-live-connect");
+  const btnDisconnect = document.getElementById("btn-live-disconnect");
+  const kpiConnected = document.getElementById("live-kpi-connected");
+  const kpiVenue = document.getElementById("live-kpi-venue");
+  const kpiMode = document.getElementById("live-kpi-mode");
+  const kpiCapital = document.getElementById("live-kpi-capital");
+  const kpiCurrency = document.getElementById("live-kpi-currency");
+  const venueSelect = document.getElementById("live-venue-select");
+  const modeSelect = document.getElementById("live-mode-select");
+  const wsStatus = document.getElementById("live-ws-status");
+  const badge = document.getElementById("nav-live-badge");
+
+  if (connected) {
+    chip.hidden = false;
+    chip.classList.add("connected");
+    dot.classList.remove("fail");
+    text.textContent = "Conectado";
+    btnConnect.disabled = true;
+    btnConnect.classList.add("is-disabled");
+    btnDisconnect.disabled = false;
+    btnDisconnect.classList.remove("is-disabled");
+    venueSelect.disabled = true;
+    modeSelect.disabled = true;
+    kpiConnected.textContent = "Sí";
+    if (wsStatus) wsStatus.hidden = false;
+    if (badge) {
+      badge.textContent = "LIVE";
+      badge.classList.add("live-badge");
+    }
+    // Start polling
+    if (!liveState.pollTimer) {
+      liveState.pollTimer = setInterval(liveRefreshAll, 3000);
+    }
+    // Connect WebSocket
+    liveConnectWs();
+  } else {
+    chip.hidden = true;
+    chip.classList.remove("connected");
+    dot.classList.add("fail");
+    text.textContent = "Desconectado";
+    btnConnect.disabled = false;
+    btnConnect.classList.remove("is-disabled");
+    btnDisconnect.disabled = true;
+    btnDisconnect.classList.add("is-disabled");
+    venueSelect.disabled = false;
+    modeSelect.disabled = false;
+    kpiConnected.textContent = "No";
+    kpiVenue.textContent = "—";
+    kpiMode.textContent = "—";
+    kpiCapital.textContent = "—";
+    kpiCurrency.textContent = "—";
+    if (wsStatus) wsStatus.hidden = true;
+    if (badge) {
+      badge.textContent = "OFF";
+      badge.classList.remove("live-badge");
+    }
+    // Stop polling
+    if (liveState.pollTimer) {
+      clearInterval(liveState.pollTimer);
+      liveState.pollTimer = null;
+    }
+    // Disconnect WebSocket
+    liveDisconnectWs();
+  }
+}
+
+function updateLiveStatusUI(data) {
+  if (!data) return;
+  const modePill = document.getElementById("live-mode-pill");
+  const kpiVenue = document.getElementById("live-kpi-venue");
+  const kpiMode = document.getElementById("live-kpi-mode");
+  const kpiCapital = document.getElementById("live-kpi-capital");
+  const kpiCurrency = document.getElementById("live-kpi-currency");
+  const kpiConnected = document.getElementById("live-kpi-connected");
+  const badge = document.getElementById("nav-live-badge");
+
+  kpiConnected.textContent = data.connected ? "Sí" : "No";
+  kpiVenue.textContent = data.venue || "—";
+  kpiMode.textContent = (data.mode || "—").toUpperCase();
+  kpiCapital.textContent = data.initial_capital !== null && data.initial_capital !== undefined
+    ? new Intl.NumberFormat("es-ES", { style: "currency", currency: data.base_currency || "USD" }).format(data.initial_capital)
+    : "—";
+  kpiCurrency.textContent = data.base_currency || "—";
+
+  if (modePill) {
+    modePill.textContent = (data.mode || "—").toUpperCase();
+    modePill.className = "mode-pill";
+    if (data.mode === "live") modePill.classList.add("live-mode-live");
+    else if (data.mode === "paper") modePill.classList.add("live-mode-paper");
+  }
+  if (badge) {
+    badge.textContent = data.connected ? "LIVE" : "OFF";
+    if (data.connected) badge.classList.add("live-badge");
+    else badge.classList.remove("live-badge");
+  }
+
+  liveSetConnected(!!data.connected);
+}
+
+function renderLiveAccount(account) {
+  const wrap = document.getElementById("live-account-wrap");
+  if (!wrap) return;
+
+  if (!account || Object.keys(account).length === 0) {
+    wrap.innerHTML = `<div class="live-empty">Sin datos de cuenta disponibles.</div>`;
+    return;
+  }
+
+  const rows = [];
+  const addRow = (label, value, cls) => {
+    const v = value !== null && value !== undefined ? new Intl.NumberFormat("es-ES", { style: "currency", currency: account.currency || "USD" }).format(value) : "—";
+    rows.push(`<div class="live-account-row"><span class="label">${escapeHtml(label)}</span><span class="value ${cls || ""}">${escapeHtml(v)}</span></div>`);
+  };
+  addRow("Cash", account.cash, null);
+  addRow("Equity", account.equity, null);
+  addRow("Buying power", account.buying_power, null);
+  addRow("ID de cuenta", account.account_id, null);
+  addRow("Moneda", account.currency, null);
+
+  wrap.innerHTML = rows.join("");
+}
+
+function renderLivePositions(positions) {
+  const tbody = document.getElementById("live-positions-tbody");
+  const empty = document.getElementById("live-positions-empty");
+  const kpiUnrealized = document.getElementById("live-kpi-unrealized");
+  const kpiUnrealizedSub = document.getElementById("live-kpi-unrealized-sub");
+
+  if (!positions || positions.length === 0) {
+    tbody.innerHTML = "";
+    empty.hidden = false;
+    if (kpiUnrealized) { kpiUnrealized.textContent = "—"; kpiUnrealizedSub.textContent = "Sin posiciones"; }
+    return;
+  }
+  empty.hidden = true;
+
+  let totalUnrealized = 0;
+  let html = "";
+  positions.forEach((p) => {
+    const pnl = Number(p.unrealized_pnl || 0);
+    totalUnrealized += pnl;
+    const pnlCls = pnl >= 0 ? "pos" : "neg";
+    const sideCls = p.side === "long" ? "pos" : "neg";
+    html += `
+      <tr>
+        <td><span class="mono">${escapeHtml(p.symbol)}</span></td>
+        <td><span class="mono ${sideCls}">${escapeHtml(p.side)}</span></td>
+        <td class="num"><span class="mono">${fmtNum(p.quantity, 4)}</span></td>
+        <td class="num"><span class="mono">${fmtMoney(p.entry_price)}</span></td>
+        <td class="num"><span class="mono">${fmtMoney(p.current_price)}</span></td>
+        <td class="num"><span class="value ${pnlCls}">${fmtSignedMoney(pnl)}</span></td>
+      </tr>
+    `;
+  });
+  tbody.innerHTML = html;
+
+  if (kpiUnrealized) {
+    kpiUnrealized.textContent = fmtSignedMoney(totalUnrealized);
+    kpiUnrealized.className = totalUnrealized >= 0 ? "kpi-val mono pos" : "kpi-val mono neg";
+    kpiUnrealizedSub.textContent = totalUnrealized >= 0 ? "No realizado" : "No realizado";
+  }
+}
+
+function renderLiveOrders(orders) {
+  const tbody = document.getElementById("live-orders-tbody");
+  const empty = document.getElementById("live-orders-empty");
+
+  if (!orders || orders.length === 0) {
+    tbody.innerHTML = "";
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+
+  let html = "";
+  orders.forEach((o) => {
+    const statusCls = o.status && String(o.status).toLowerCase().includes("fill") ? "pos" : (o.status && String(o.status).toLowerCase().includes("reject") ? "fail" : "warn");
+    html += `
+      <tr>
+        <td><span class="mono">${escapeHtml(o.order_id)}</span></td>
+        <td><span class="mono">${escapeHtml(o.symbol)}</span></td>
+        <td><span class="mono">${escapeHtml(o.side)}</span></td>
+        <td class="num"><span class="mono">${fmtNum(o.quantity, 4)}</span></td>
+        <td class="num"><span class="mono">${o.price !== null && o.price !== undefined ? fmtMoney(o.price) : "MKT"}</span></td>
+        <td><span class="mono ${statusCls}">${escapeHtml(o.status)}</span></td>
+        <td class="num">
+          <button class="btn btn-ghost btn-xs" type="button" onclick="liveCancelOrder('${escapeHtml(o.order_id)}')" title="Cancelar orden">✕</button>
+        </td>
+      </tr>
+    `;
+  });
+  tbody.innerHTML = html;
+}
+
+async function liveConnect() {
+  const venueSelect = document.getElementById("live-venue-select");
+  const modeSelect = document.getElementById("live-mode-select");
+  const venue = venueSelect.value;
+  const mode = modeSelect.value;
+
+  const symbols = ["AAPL", "MSFT", "BTCUSD", "ETHUSD"];
+
+  try {
+    const res = await fetch(liveApiUrl("/connect"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ venue, venue_type: venue === "IBKR" ? "ibkr" : "sandbox", mode, symbols }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Error conectando al venue");
+    }
+    const data = await res.json();
+    showToast(`Conectado a ${venue} (${mode})`);
+    await liveRefreshAll();
+    liveSetConnected(true);
+  } catch (err) {
+    showToast(`Error conectando: ${err.message}`, true);
+  }
+}
+
+async function liveDisconnect() {
+  try {
+    const res = await fetch(liveApiUrl("/disconnect"), { method: "POST" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Error desconectando");
+    }
+    showToast("Desconectado del venue");
+    liveSetConnected(false);
+  } catch (err) {
+    showToast(`Error desconectando: ${err.message}`, true);
+  }
+}
+
+async function liveCancelOrder(orderId) {
+  if (!confirm(`¿Cancelar orden ${orderId}?`)) return;
+  try {
+    const res = await fetch(liveApiUrl(`/cancel/${encodeURIComponent(orderId)}`), { method: "POST" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Error cancelando orden");
+    }
+    showToast("Orden cancelada");
+    await liveFetchOrders();
+  } catch (err) {
+    showToast(`Error cancelando: ${err.message}`, true);
+  }
+}
+
+function liveConnectWs() {
+  liveDisconnectWs();
+  const url = liveWsUrl();
+  try {
+    const ws = new WebSocket(url);
+    liveState.ws = ws;
+    liveState.wsUrl = url;
+
+    ws.onopen = () => {
+      const wsStatus = document.getElementById("live-ws-status");
+      if (wsStatus) { wsStatus.hidden = false; wsStatus.querySelector(".ws-text").textContent = "WebSocket: conectado"; }
+    };
+
+    ws.onclose = () => {
+      liveState.ws = null;
+      const wsStatus = document.getElementById("live-ws-status");
+      if (wsStatus) { wsStatus.hidden = false; wsStatus.querySelector(".ws-text").textContent = "WebSocket: desconectado"; wsStatus.style.background = "rgba(226,92,103,0.1)"; wsStatus.style.borderColor = "rgba(226,92,103,0.25)"; wsStatus.querySelector(".ws-text").style.color = "var(--fail)"; wsStatus.querySelector(".ws-dot").style.background = "var(--fail)"; }
+      // Auto-reconnect after 3 seconds if still supposed to be connected
+      if (liveState.connected) {
+        clearTimeout(liveState.reconnectTimer);
+        liveState.reconnectTimer = setTimeout(liveConnectWs, 3000);
+      }
+    };
+
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "status") {
+          updateLiveStatusUI(msg);
+        } else if (msg.type === "positions") {
+          renderLivePositions(msg.positions);
+          document.getElementById("live-kpi-positions").textContent = msg.positions.length;
+        }
+      } catch (e) {
+        console.error("Error parsing WS message:", e);
+      }
+    };
+
+    ws.onerror = (err) => {
+      console.error("WebSocket error:", err);
+    };
+  } catch (err) {
+    console.error("Error creating WebSocket:", err);
+  }
+}
+
+function liveDisconnectWs() {
+  if (liveState.ws) {
+    try { liveState.ws.close(); } catch (e) {}
+    liveState.ws = null;
+  }
+  clearTimeout(liveState.reconnectTimer);
+  liveState.reconnectTimer = null;
+}
+
+function wireLiveEvents() {
+  const btnConnect = document.getElementById("btn-live-connect");
+  const btnDisconnect = document.getElementById("btn-live-disconnect");
+  if (btnConnect) btnConnect.addEventListener("click", liveConnect);
+  if (btnDisconnect) btnDisconnect.addEventListener("click", liveDisconnect);
+}
+
+function switchToLiveView() {
+  switchView("live");
+  liveRefreshAll();
+}
+
+// Expose cancel for inline HTML handlers
+window.liveCancelOrder = liveCancelOrder;

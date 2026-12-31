@@ -10,7 +10,7 @@ import pytest
 from laboratorio.config import load_experiment_config, load_market_profile
 from laboratorio.estrategias.cruce_medias import CruceMediasStrategy
 from laboratorio.ingesta.sintetica import generate_multi_asset_dataset
-from laboratorio.motor.backtester import BacktestEngine
+from laboratorio.motor import NautilusBacktestEngine as BacktestEngine
 from laboratorio.pipeline import run_experiment
 from laboratorio.registro.tracker import ExperimentRegistry, HoldoutAlreadyUsedError
 from laboratorio.validacion.pruebas import (

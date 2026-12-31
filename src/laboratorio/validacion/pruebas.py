@@ -17,14 +17,14 @@ from statsmodels.stats.diagnostic import acorr_ljungbox
 from statsmodels.tsa.stattools import adfuller
 
 from laboratorio.metricas.calculo import compute_max_drawdown_stats, sharpe_ratio
-from laboratorio.motor.backtester import BacktestEngine
+from laboratorio.motor import NautilusBacktestEngine
 from laboratorio.schemas import BacktestResult, MarketProfile
 
 EULER_MASCHERONI = 0.5772156649015329
 
 
 def backtest_cache_key(
-    engine: BacktestEngine,
+    engine: Any,
     bars_by_symbol: dict[str, pd.DataFrame],
     strategy_cls: type[Any],
     params: dict[str, Any],
@@ -45,7 +45,7 @@ def backtest_cache_key(
 
 
 def run_cached_backtest(
-    engine: BacktestEngine,
+    engine: NautilusBacktestEngine,
     bars_by_symbol: dict[str, pd.DataFrame],
     strategy_cls: type[Any],
     params: dict[str, Any],
@@ -207,7 +207,7 @@ def coin_toss_test(
 
 def parameter_sensitivity_test(
     bars_by_symbol: dict[str, pd.DataFrame],
-    engine: BacktestEngine,
+    engine: NautilusBacktestEngine,
     strategy_cls: type[Any],
     base_params: dict[str, Any],
     *,
@@ -298,7 +298,7 @@ def timing_latency_test(
     signals = strat.generate_signals(bars_by_symbol)
 
     for lag in forward_lags:
-        eng = BacktestEngine(
+        eng = NautilusBacktestEngine(
             profile,
             initial_capital=initial_capital,
             sizing_mode=sizing_mode,
@@ -319,7 +319,7 @@ def timing_latency_test(
 
     cheat_check: dict[str, float] | None = None
     if include_lookahead_cheat_check:
-        eng_cheat = BacktestEngine(
+        eng_cheat = NautilusBacktestEngine(
             profile,
             initial_capital=initial_capital,
             sizing_mode=sizing_mode,
@@ -444,7 +444,7 @@ def monte_carlo_sequence_test(
 
 def purged_walk_forward(
     bars_by_symbol: dict[str, pd.DataFrame],
-    engine: BacktestEngine,
+    engine: NautilusBacktestEngine,
     strategy_cls: type[Any],
     params: dict[str, Any],
     *,
@@ -937,7 +937,7 @@ def friction_stress_test(
 ) -> dict[str, Any]:
     """Ejecuta el backtest con friccion escalada (por defecto 2x)."""
     stressed_profile = profile.scaled_friction(factor)
-    eng = BacktestEngine(
+    eng = NautilusBacktestEngine(
         stressed_profile,
         initial_capital=initial_capital,
         sizing_mode=sizing_mode,
@@ -997,7 +997,7 @@ def outlier_dependence_test(
 
 def parameter_heatmap_2d(
     bars_by_symbol: dict[str, pd.DataFrame],
-    engine: BacktestEngine,
+    engine: NautilusBacktestEngine,
     strategy_cls: type[Any],
     base_params: dict[str, Any],
     param_x: str,
@@ -1069,7 +1069,7 @@ def parameter_heatmap_2d(
 
 def build_param_returns_matrix(
     bars_by_symbol: dict[str, pd.DataFrame],
-    engine: BacktestEngine,
+    engine: NautilusBacktestEngine,
     strategy_cls: type[Any],
     param_grid: list[dict[str, Any]],
     *,

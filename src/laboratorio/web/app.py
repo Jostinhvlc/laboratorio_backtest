@@ -35,6 +35,7 @@ from laboratorio.pipeline import run_experiment
 from laboratorio.registro.tracker import ExperimentRegistry, HoldoutAlreadyUsedError
 from laboratorio.reportes.graficos import export_html_report
 from laboratorio.schemas import ExperimentConfig, PassFailCriteria
+from laboratorio.web.live_views import register_live_routes
 
 STATIC_DIR = Path(__file__).parent / "static"
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -511,6 +512,8 @@ def _read_json(path: Path) -> dict[str, Any]:
 app = FastAPI(title="Laboratorio Local de Backtesting", version="0.1.0")
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+register_live_routes(app)
 
 
 @app.get("/api/health")
@@ -1030,12 +1033,16 @@ async def inspect_uploaded_file(
             if not column_map:
                 column_map = None
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Mapeo de columnas invalido: {exc}") from exc
+            raise HTTPException(
+                status_code=400, detail=f"Mapeo de columnas invalido: {exc}"
+            ) from exc
 
     try:
         profile = load_market_profile(market, root=root)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Perfil de mercado invalido: {market}") from exc
+        raise HTTPException(
+            status_code=400, detail=f"Perfil de mercado invalido: {market}"
+        ) from exc
 
     required = {"timestamp", "open", "high", "low", "close"}
     with tempfile.TemporaryDirectory(prefix="lab_inspect_") as td:
@@ -1044,7 +1051,9 @@ async def inspect_uploaded_file(
         try:
             peek = await run_in_threadpool(peek_raw_file, tmp_path)
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"No se pudo leer el archivo: {exc}") from exc
+            raise HTTPException(
+                status_code=400, detail=f"No se pudo leer el archivo: {exc}"
+            ) from exc
         suggested = suggest_column_map(peek["columns"])
         base: dict[str, Any] = {
             "ok": False,
@@ -1084,7 +1093,9 @@ async def inspect_uploaded_file(
             base["needs_mapping"] = False
             return base
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"No se pudo validar el archivo: {exc}") from exc
+            raise HTTPException(
+                status_code=400, detail=f"No se pudo validar el archivo: {exc}"
+            ) from exc
         result.update(
             {
                 "needs_mapping": False,

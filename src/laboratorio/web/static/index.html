@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lab Backtest · Mesa de Falsificación</title>
   <link rel="stylesheet" href="/static/fonts.css?v=1" />
-  <link rel="stylesheet" href="/static/styles.css?v=9" />
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
 </head>
 <body>
   <div class="shell">
@@ -40,6 +40,11 @@
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
           <span>Registro</span>
           <span class="nav-badge mono" id="nav-trials-count">0</span>
+        </button>
+        <button class="nav-item" data-view="live" type="button">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 8h12M8 2v12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="4" stroke="currentColor" stroke-width="1.2" opacity="0.6"/></svg>
+          <span>Live / Paper</span>
+          <span class="nav-badge mono" id="nav-live-badge" style="background:rgba(226,92,103,0.15);color:#e25c67">OFF</span>
         </button>
       </nav>
 
@@ -128,6 +133,9 @@
           <!-- QuantConnect-style Sub-tabs -->
           <div class="subtabs-bar" role="tablist" aria-label="Secciones del experimento">
             <button class="subtab active" role="tab" aria-selected="true" data-subtab="summary" type="button">Resumen</button>
+            <button class="subtab" role="tab" aria-selected="false" data-subtab="stress" type="button">
+              Pruebas de estrés <span class="subtab-count mono" id="subtab-stress-count">0/0</span>
+            </button>
             <button class="subtab" role="tab" aria-selected="false" data-subtab="validation" type="button">
               Falsificación <span class="subtab-count mono" id="subtab-gates-count">0/0</span>
             </button>
@@ -235,6 +243,11 @@
               </div>
               <div class="svg-chart-wrap chart-svg-wrap" id="trades-chart-wrap"></div>
             </section>
+          </div>
+
+          <!-- SUBTAB: PRUEBAS DE ESTRÉS (16 pruebas, renderStressOverview en app.js) -->
+          <div class="subtab-panel" id="subtab-stress" role="tabpanel">
+            <div id="stress-root"></div>
           </div>
 
           <!-- SUBTAB: FALSIFICACIÓN -->
@@ -713,6 +726,131 @@
           </div>
         </section>
       </section>
+      <!-- VIEW: LIVE / PAPER TRADING -->
+      <section class="view" id="view-live" aria-label="Ejecución live / paper">
+        <header class="view-head">
+          <div>
+            <div class="eyebrow mono">EJECUCIÓN EN VIVO / PAPER</div>
+            <h1 class="view-title">Trading en vivo</h1>
+            <p class="view-sub">Conecta a un venue de ejecución (Sandbox o IBKR) para operar en modo paper o live con capital real.</p>
+          </div>
+          <div class="live-status-chip" id="live-status-chip" hidden>
+            <span class="status-dot" id="live-status-dot"></span>
+            <span class="mono" id="live-status-text">Desconectado</span>
+            <span class="mode-pill" id="live-mode-pill">—</span>
+          </div>
+          <div class="head-actions">
+            <select class="control" id="live-venue-select" aria-label="Venue">
+              <option value="SANDBOX">Sandbox (simulado)</option>
+              <option value="IBKR">Interactive Brokers</option>
+            </select>
+            <select class="control" id="live-mode-select" aria-label="Modo">
+              <option value="paper">Paper trading</option>
+              <option value="live">Live trading (real)</option>
+            </select>
+            <button class="btn btn-primary" id="btn-live-connect" type="button">Conectar</button>
+            <button class="btn btn-ghost is-disabled" id="btn-live-disconnect" type="button" disabled>Desconectar</button>
+          </div>
+        </header>
+
+        <section class="panel live-kpi-strip">
+          <div class="kpi-cell">
+            <span class="kpi-label">Conectado</span>
+            <span class="kpi-val mono" id="live-kpi-connected">No</span>
+            <span class="kpi-sub mono" id="live-kpi-venue">—</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Modo</span>
+            <span class="kpi-val mono" id="live-kpi-mode">—</span>
+            <span class="kpi-sub mono" id="live-kpi-trader-id">—</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Capital inicial</span>
+            <span class="kpi-val mono" id="live-kpi-capital">—</span>
+            <span class="kpi-sub mono" id="live-kpi-currency">—</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Posiciones abiertas</span>
+            <span class="kpi-val mono" id="live-kpi-positions">0</span>
+            <span class="kpi-sub mono" id="live-kpi-orders">0 órdenes</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">PnL no realizado</span>
+            <span class="kpi-val mono" id="live-kpi-unrealized">—</span>
+            <span class="kpi-sub mono" id="live-kpi-unrealized-sub">—</span>
+          </div>
+        </section>
+
+        <div class="live-grid">
+          <section class="panel live-panel-compact">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Cuenta</h2>
+                <p class="panel-sub">Saldo, equity y poder de compra.</p>
+              </div>
+            </div>
+            <div class="live-account-wrap" id="live-account-wrap">
+              <div class="live-empty">Desconectado. Conéctate al venue para ver la cuenta.</div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Posiciones abiertas</h2>
+                <p class="panel-sub">Posiciones actuales del portfolio en el venue.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Símbolo</th>
+                    <th>Lado</th>
+                    <th class="num">Cantidad</th>
+                    <th class="num">Precio entrada</th>
+                    <th class="num">Precio marca</th>
+                    <th class="num">PnL no real.</th>
+                  </tr>
+                </thead>
+                <tbody id="live-positions-tbody"></tbody>
+              </table>
+            </div>
+            <div id="live-positions-empty" class="live-empty" hidden>Sin posiciones abiertas.</div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Órdenes abiertas</h2>
+                <p class="panel-sub">Órdenes pendientes de ejecución en el venue.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID orden</th>
+                    <th>Símbolo</th>
+                    <th>Lado</th>
+                    <th class="num">Cantidad</th>
+                    <th class="num">Precio</th>
+                    <th>Estado</th>
+                    <th class="num">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="live-orders-tbody"></tbody>
+              </table>
+            </div>
+            <div id="live-orders-empty" class="live-empty" hidden>Sin órdenes abiertas.</div>
+          </section>
+        </div>
+
+        <div class="live-ws-status" id="live-ws-status" hidden>
+          <span class="status-dot ws-dot"></span>
+          <span class="mono ws-text">WebSocket: conectado</span>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -868,6 +1006,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=9"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>

@@ -16,13 +16,16 @@ from laboratorio.config import (
     current_git_commit,
     find_project_root,
     load_experiment_config,
+    load_live_config_from_env,
     load_market_profile,
 )
 from laboratorio.estrategias import STRATEGY_REGISTRY, STRATEGY_SCHEMAS
 from laboratorio.ingesta.loader import ingest_file, load_processed_parquet
 from laboratorio.ingesta.sintetica import generate_multi_asset_dataset
 from laboratorio.metricas.calculo import compute_all_metrics
-from laboratorio.motor.backtester import BacktestEngine
+from laboratorio.motor import NautilusBacktestEngine as BacktestEngine
+from laboratorio.motor.live_engine import NautilusLiveEngine
+from laboratorio.motor.live_strategy_runner import run_live_strategy
 from laboratorio.registro.tracker import ExperimentRegistry, HoldoutAlreadyUsedError
 from laboratorio.reportes.graficos import save_experiment_bundle
 from laboratorio.schemas import ExperimentConfig, MarketProfile
@@ -445,6 +448,109 @@ def _print_summary(out: dict[str, Any]) -> None:
     print(f"Graficos:      {Path(out['exp_dir']) / 'graficos'} ({len(out['charts'])} PNG)")
 
 
+def _run_live_paper(args: argparse.Namespace, root: Path) -> None:
+    """Ejecuta el motor en modo paper o live conectado a un venue."""
+    mode = "live" if args.live else "paper"
+    venue = args.venue
+
+    print(f"Iniciando motor en modo {mode.upper()} con venue {venue}...")
+    print("Cargando configuración desde variables de entorno...")
+
+    live_config = load_live_config_from_env()
+    live_config.mode = mode  # type: ignore[assignment]
+    live_config.venue = venue
+
+    if not live_config.enabled:
+        print("Error: modo live/paper no habilitado en la configuración.")
+        return
+
+    print(f"Venue: {live_config.venue} ({live_config.venue_type})")
+    print(f"Capital inicial: {live_config.initial_capital:.2f} {live_config.base_currency}")
+    print(f"Posiciones máximas: {live_config.max_positions}")
+    print(f"Apalancamiento bruto máximo: {live_config.max_gross_leverage}x")
+
+    engine = NautilusLiveEngine(live_config)
+
+    try:
+        # Por defecto suscribirse a algunos símbolos comunes si no se especifican
+        symbols = ["AAPL", "MSFT", "BTCUSD", "ETHUSD"]
+        print(f"Conectando a {venue} con símbolos: {symbols}")
+        engine.connect(symbols)
+
+        print(f"Conectado exitosamente al venue {venue} (modo={mode}).")
+        print("Presiona Ctrl+C para desconectar.")
+
+        # Mantener la conexión activa
+        import time
+
+        while engine.is_connected:
+            time.sleep(1)
+
+            positions = engine.get_positions()
+            if positions:
+                print(f"Posiciones abiertas: {len(positions)}")
+
+    except KeyboardInterrupt:
+        print("\nDesconectando...")
+    finally:
+        engine.disconnect()
+        print("Desconectado del venue.")
+
+
+def _run_live_strategy(args: argparse.Namespace, root: Path) -> None:
+    """Ejecuta una estrategia del laboratorio en modo live/paper."""
+    mode = "live" if args.live else "paper"
+    venue = args.venue
+
+    print(f"Iniciando estrategia en modo {mode.upper()} con venue {venue}...")
+    print("Cargando configuración desde variables de entorno...")
+
+    live_config = load_live_config_from_env()
+    live_config.mode = mode  # type: ignore[assignment]
+    live_config.venue = venue
+
+    if not live_config.enabled:
+        print("Error: modo live/paper no habilitado en la configuración.")
+        return
+
+    print(f"Venue: {live_config.venue} ({live_config.venue_type})")
+    print(f"Capital inicial: {live_config.initial_capital:.2f} {live_config.base_currency}")
+    print(f"Posiciones máximas: {live_config.max_positions}")
+    print(f"Apalancamiento bruto máximo: {live_config.max_gross_leverage}x")
+
+    # Instanciar la estrategia del laboratorio
+    strategy_name = args.strategy.lower()
+    strategy_map = {
+        "cruce_medias": "laboratorio.estrategias.cruce_medias:CruceMediasStrategy",
+        "donchian_breakout": "laboratorio.estrategias.donchian_breakout:DonchianBreakoutStrategy",
+        "reversion_rsi": "laboratorio.estrategias.reversion_rsi:ReversionRSIStrategy",
+    }
+
+    if strategy_name not in strategy_map:
+        print(f"Estrategia no reconocida: {args.strategy}")
+        print(f"Opciones disponibles: {', '.join(strategy_map.keys())}")
+        return
+
+    module_path, class_name = strategy_map[strategy_name].split(":")
+    mod = __import__(module_path, fromlist=[class_name])
+    strategy_cls = getattr(mod, class_name)
+    lab_strategy = strategy_cls(params={}, allow_short=True)
+
+    symbols = [s.strip().upper() for s in args.symbols.split(",")]
+
+    print(f"Estrategia: {strategy_name}")
+    print(f"Símbolos: {symbols}")
+    print(f"Conectando a {venue}...")
+
+    try:
+        run_live_strategy(live_config, lab_strategy, symbols)
+    except KeyboardInterrupt:
+        print("\nDetenido por el usuario.")
+    except Exception as exc:
+        print(f"\nError ejecutando estrategia: {exc}")
+        raise
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Laboratorio local de backtesting")
     parser.add_argument("--demo", action="store_true", help="Ejecuta demo sintetica multi-activo")
@@ -485,6 +591,40 @@ def main() -> None:
         "--list-runs",
         action="store_true",
         help="Muestra el historial de corridas registradas en registry.sqlite",
+    )
+    parser.add_argument(
+        "--paper",
+        action="store_true",
+        help="Ejecuta en modo paper trading (sin riesgo real)",
+    )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Ejecuta en modo live trading (con capital real)",
+    )
+    parser.add_argument(
+        "--venue",
+        type=str,
+        default="SANDBOX",
+        help="Venue de ejecución (SANDBOX, IBKR)",
+    )
+    parser.add_argument(
+        "--live-strategy",
+        action="store_true",
+        help="Ejecuta una estrategia del laboratorio en modo live/paper",
+    )
+    parser.add_argument(
+        "--symbols",
+        type=str,
+        default="AAPL,MSFT",
+        help="Símbolos para modo live/paper (separados por coma, ej. AAPL,MSFT,BTCUSD)",
+    )
+    parser.add_argument(
+        "--strategy",
+        type=str,
+        default="cruce_medias",
+        help="Estrategia del laboratorio para --live-strategy "
+        "(cruce_medias, donchian_breakout, reversion_rsi)",
     )
     args = parser.parse_args()
 
@@ -566,6 +706,10 @@ def main() -> None:
             data_source=source,
         )
         _print_summary(out)
+    elif args.paper or args.live:
+        _run_live_paper(args, root)
+    elif args.live_strategy:
+        _run_live_strategy(args, root)
     else:
         parser.print_help()
 

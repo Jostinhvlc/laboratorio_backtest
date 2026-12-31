@@ -19,6 +19,7 @@ dependencies = [
     "openpyxl>=3.1",
     "pydantic>=2.8",
     "pyyaml>=6.0",
+    "nautilus_trader==1.231.0",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +33,9 @@ web = [
     "fastapi>=0.110",
     "uvicorn>=0.30",
     "python-multipart>=0.0.9",
+]
+ibkr = [
+    "ibapi>=9.81",
 ]
 
 [project.scripts]

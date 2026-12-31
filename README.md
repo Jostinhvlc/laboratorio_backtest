@@ -20,6 +20,10 @@ Si prefieres instalar en un entorno Python existente:
 pip install -e ".[dev]"
 ```
 
+### Dependencia añadida: NautilusTrader (motor de backtest)
+
+El motor de backtest ahora usa [`nautilus_trader==1.231.0`](https://nautechsystems.io/) para la definición de instrumentos (`Instrument`, `BarType`) y metadatos del venue, manteniendo intactas las capas de métricas, validación, registro y reportes del laboratorio. La lógica de ejecución (causalidad `t → open[t+1]`, colisión SL/TP pesimista, costes) se conserva igual que antes.
+
 ## Estructura
 ```text
 laboratorio_backtest/
@@ -94,22 +98,124 @@ Presets disponibles (`SYNTHETIC_PRESETS` en `laboratorio.ingesta.sintetica`):
 
 ## API y dashboard web
 
-El dashboard (`python -m laboratorio.web` o `iniciar_dashboard.ps1`) expone además:
+El dashboard (`python -m laboratorio.web`, `iniciar_dashboard.ps1` o `iniciar_dashboard.bat`) es una aplicación local con cuatro vistas (Experimento, Ejecutar, Datos locales y Registro) y tipografías **empaquetadas en local** (`Instrument Sans`, `Instrument Serif`, `Geist Mono` en `src/laboratorio/web/static/fonts/*.woff2`), sin peticiones a CDNs externos.
 
-- `POST /api/synthetic/preview`: estadísticas de un dataset sintético sin persistirlo (retorno, volatilidad anual, MDD, skew, curtosis, correlación media realizada).
-- `POST /api/synthetic/materialize`: genera y guarda Parquet + metadata SHA-256 en `datos/procesado` y `datos/metadata` (útil para trabajar sin CSV propios).
-- `POST /api/experiments/run`: acepta `synthetic_preset`, `synthetic_correlation` y `auto_fallback_synthetic`. En modo `real`, si falta algún Parquet local y el fallback está activo, genera un dataset sintético completo y responde `data_source="synthetic_fallback"`; si se desactiva, devuelve 400 con los símbolos faltantes.
-- `GET /api/overview`: incluye `synthetic_presets` y `has_local_data`.
+Endpoints principales:
 
-En la interfaz: selector de preset y correlación en «Ejecutar», previsualización tabular del dataset sintético, selector de datasets locales con fallback automático, generación de Parquet sintético en «Datos locales», barra de progreso por fases y nuevas tarjetas de validación.
+- `GET /api/overview`: mercados, estrategias/esquemas, runs, presets sintéticos y catálogo de datasets enriquecido (`quality`, `sparkline`, `coverage_strip`, `source_type`, `total_return_pct`, `bars_per_year`, `parquet_exists`).
+- `POST /api/synthetic/preview`: estadísticas y `sparkline` de un dataset sintético sin persistirlo (retorno, volatilidad anual, MDD, skew, curtosis, correlación media realizada).
+- `POST /api/synthetic/materialize`: genera y guarda Parquet + metadata SHA-256 en `datos/procesado` y `datos/metadata`. Acepta `overwrite=true` para reemplazar símbolos existentes (si no, responde 409).
+- `POST /api/data/inspect`: inspecciona un CSV/XLSX/Parquet antes de persistir (columnas crudas, filas, `suggested_map`, validación OHLCV y diagnóstico de calidad) sin escribir nada.
+- `POST /api/data/upload`: ingesta definitiva con `symbol`, `market`, `source_timezone`, `splits_dividends_adjusted` y `column_map_json` (`{columna_origen: canonico}`).
+- `GET /api/data/{symbol}/detail`: ficha completa (serie, resumen, calidad, huecos, esquema, primeras/últimas filas, metadata y tamaño).
+- `DELETE /api/data/{symbol}`: elimina el Parquet procesado y su metadata del catálogo.
+- `GET /api/experiments/{id}`: incluye `period_returns_pct`, `benchmark_points`, `side_breakdown`, `equity_series` y `monthly_returns` para los gráficos interactivos.
+- `GET /api/experiments/{id}/report`: exportación HTML autocontenida y **100 % gráfica** (12 figuras PNG embebidas en base64, sin tablas ni resúmenes de métricas en texto).
+
+### Interfaz web
+
+- **Experimento**: resumen sin resúmenes de métricas en texto plano. KPI strip de titulares + equity/drawdown interactivo (`$` / `%`, benchmark y readout), heatmap mensual, y seis paneles SVG generados en cliente: distribución de retornos y evidencia estadística (VaR/CVaR/Cornish-Fisher, PSR, MinTRL, HAC, CAGR recortado), ratios con IC bootstrap 95 %, benchmark/captura/costes (scatter α/β OLS+HAC, captura alcista/bajista, composición de fricción, turnover), episodios de drawdown y retorno anual, distribución de PnL por operación (colas, Pareto, rachas, Kelly) y desglose direccional Total/Long/Short. Subpestañas de falsificación, galería de gráficos y operaciones.
+- **Ejecutar**: modos demo/local, presets de validación, previsualización sintética y clonado de experimentos.
+- **Datos locales**: catálogo con KPIs, buscador, filtros por origen/mercado, ordenación, tarjetas con sparkline/insignia de origen/nota de calidad/cobertura/avisos; ficha lateral con pestañas Resumen, Calidad, Esquema, Metadatos y Muestras; asistente de carga de 5 pasos (Archivo → Mapeo → Validación → Identidad → Resultado) con autodetección de columnas, mapeo manual, errores de integridad y confirmación de reemplazo; generador sintético con vista previa en vivo; borrado con diálogo de confirmación propio; «Usar en backtest» carga el dataset en el formulario de ejecución.
+- **Registro**: comparación de dos experimentos con curva normalizada y contraste de métricas, filtros y tabla histórica de intentos.
 
 ## Validación y métricas añadidas
 
 - **PSR y MinTRL** (Bailey & López de Prado): `risk_adjusted.psr`, `psr_z_stat` y `min_track_record_length_bars` (puede ser `null` si el Sharpe es muy débil o negativo).
-- **Errores HAC (Newey-West)** en benchmark OLS: `alpha_hac_pvalue`, `beta_hac_pvalue`, `hac_maxlags` y `aligned_bars`.
+- **Errores HAC (Newey-West)** en benchmark OLS: `alpha_hac_pvalue`, `beta_hac_pvalue`, `alpha_hac_tstat`, `hac_maxlags` y `aligned_bars`.
 - **Regímenes GMM causales** (`validation.regimes_gmm`): `GaussianMixture` + `StandardScaler` ajustados solo en la primera mitad (train) con features desplazadas (t-1); regímenes `risk_on`/`neutral`/`risk_off` con barras, peso, Sharpe, retorno total y medio. Se conserva `validation.regimes` sin cambios.
 - **Diagnóstico de calidad de datos** (`validation.data_quality` por símbolo): ADF de retornos y precio, Ljung-Box, Jarque-Bera, asimetría/curtosis y outliers con `IsolationForest`.
 - **Walk-forward purgado** (`TimeSeriesSplit` con `gap=purge+embargo`) y **cache de backtests por corrida** (clave: estrategia, parámetros, `allow_short`, motor y barras) reutilizado por sensibilidad, heatmap y matriz PBO sin alterar resultados.
+- **Riesgo y colas** (`metrics.risk`): `ulcer_index_pct`, `pain_index_pct`, `var_cf_95/99` (Cornish-Fisher), `top_drawdowns` (episodios pico→valle con duración y recuperación), `downside_deviation_annual`, `down_capture` y drawdown medio/recuperación.
+- **Ratios ajustados** (`metrics.risk_adjusted`): `calmar`, `omega`, `martin_ratio`, `sterling_ratio`, `recovery_factor`, `gain_to_pain_ratio`, `tail_ratio` y `sharpe_ci_95_low/high` + `sortino_ci_95_low/high` (block bootstrap), además de `skewness`, `excess_kurtosis` y `hac_mean_t_stat`/`hac_mean_se` en `metrics.distribution_and_trades`.
+- **Benchmark** (`metrics.benchmark`): `alpha_annual`, `beta`, `alpha_tstat`, `r_squared`, `correlation`, `tracking_error_annual`, `information_ratio`, `active_return_annual`, `treynor_ratio`, `batting_average_pct`, `beat_rate_12m_pct`, `upside_capture_pct`, `downside_capture_pct`, `capture_ratio`, `benchmark_total_return`, `benchmark_volatility_annual` y `benchmark_sharpe`.
+- **Trades y concentración** (`metrics.distribution_and_trades`): `net_pnl_ex_top5_trades`, `net_pnl_ex_top_bottom5_trades`, `top_5pct_pnl_share`, `kelly_fraction`, `half_kelly`, `sqn`, `max_consecutive_wins/losses`, `avg_bars_held_wins/losses`, `largest_win/loss`, `expectancy_per_trade`, `profit_factor`, `win_loss_ratio` y `total_costs`.
+- **Costes y estructura** (`metrics.costs_and_structure`): `turnover`, `avg_exposure_pct`, desglose `total_commission`/`total_slippage`/`total_spread`/`total_financing`/`total_costs`, `costs_pct_of_abs_gross`, `liquidity_capped_orders`.
+- **Calendario** (`metrics.calendar`): `yearly` (retorno por año) y `monthly_summary`.
+- **Calidad de datos en catálogo** (`laboratorio.ingesta.loader`): `compute_coverage`, `summarize_quality` (`quality_score`, `quality_grade`, `issues`, `coverage_pct`, `zero_volume_bars`, `expected_bars`, `span_days`), `peek_raw_file` y `suggest_column_map`.
 
-Gráficos generados (11 PNG en `resultados/exp_<id>/graficos/`): se añaden `10_regimenes_gmm.png` y `11_diagnostico_datos.png` junto a los nueve existentes.
+### Gráficos y exportación
+
+Se generan **12 PNG** en `resultados/exp_<id>/graficos/`: los once anteriores más `12_perfil_metricas.png` (perfil de métricas vs umbrales/baselines). El reporte HTML (`export_html_report` en `laboratorio.reportes.graficos`) es autocontenido y solo incluye gráficos: 12 `<figure>` con títulos en español, sin tablas ni claves/valores de métricas; las imágenes se embeben como `data:image/png;base64`.
+
+## Ejecución live / paper trading (Fase 2)
+
+La plataforma ahora incluye `NautilusLiveEngine` para conectar a venues de ejecución reales o simulados usando `nautilus_trader==1.231.0`. Se soportan dos venues:
+
+- **Sandbox** (NautilusTrader venue simulado): ideal para validación sin riesgo.
+- **IBKR** (Interactive Brokers Gateway / TWS): ejecución en modo paper o live con capital real.
+
+### Configuración
+
+Copia `.env.example` a `.env` y rellena las credenciales:
+
+```bash
+cp .env.example .env
+# Editar .env con tus valores de IBKR y modo de operación
+```
+
+Variables clave:
+
+| Variable | Descripción | Valor por defecto |
+|---|---|---|
+| `LAB_MODE` | `paper` o `live` | `paper` |
+| `LAB_VENUE` | `SANDBOX` o `IBKR` | `SANDBOX` |
+| `LAB_VENUE_TYPE` | `sandbox` o `ibkr` | `sandbox` |
+| `LAB_INITIAL_CAPITAL` | Capital inicial | `100000.0` |
+| `IBKR_HOST` / `IBKR_PORT` | Host y puerto de IBKR Gateway/TWS | `127.0.0.1` / `7497` |
+| `IBKR_TRADING_MODE` | `paper` o `live` | `paper` |
+| `IBKR_READ_ONLY_API` | `true` = solo lectura, `false` = permite órdenes | `true` |
+
+### CLI
+
+```bash
+# Modo paper con venue Sandbox (por defecto)
+lab-backtest --paper
+
+# Modo paper con venue IBKR
+lab-backtest --paper --venue IBKR
+
+# Modo live con IBKR (requiere credenciales reales)
+lab-backtest --live --venue IBKR
+```
+
+### Dashboard web
+
+El dashboard incluye una sección **Live/Paper** con:
+
+- `GET /api/live/status`: estado de conexión (conectado/desconectado, modo, venue).
+- `POST /api/live/connect`: conectar al venue configurado.
+- `POST /api/live/disconnect`: desconectar (cancela órdenes abiertas si está configurado).
+- `GET /api/live/positions`: posiciones abiertas.
+- `GET /api/live/account`: estado de la cuenta (cash, equity, buying power).
+- `GET /api/live/orders`: órdenes abiertas.
+- `POST /api/live/cancel/{order_id}`: cancelar una orden.
+- `POST /api/live/cancel-all`: cancelar todas las órdenes.
+- `WS /api/live/ws`: WebSocket para actualizaciones en tiempo real.
+
+### Gestión de riesgos (kill switch)
+
+El motor live incluye controles pre-trade:
+
+- Máximo apalancamiento bruto (`max_gross_leverage`)
+- Máximo número de posiciones simultáneas (`max_positions`)
+- Drawdown diario máximo (`max_daily_drawdown_pct`)
+- Notional máximo por orden (`max_order_notional`)
+- Kill switch automático: detiene el trading si se supera cualquier límite
+
+### Modelos de fill y slippage
+
+Se incluyen modelos parametrizables para backtest y live:
+
+- `best_price`: sin slippage (por defecto)
+- `probabilistic`: fill probabilístico con slippage opcional
+- `size_aware`: fill consciente del tamaño
+- `volume_sensitive`: fill sensible al volumen
+- `one_tick_slippage`: slippage de un tick
+
+Configuración de slippage: `constante`, `por volumen` o `por volatilidad`.
+
+### Catálogo Parquet nativo
+
+`NautilusParquetCatalog` permite persistir y leer instrumentos, barras, ticks y datos de libro de órdenes en formato Parquet (Arrow) para replay determinista y auditoría.
 

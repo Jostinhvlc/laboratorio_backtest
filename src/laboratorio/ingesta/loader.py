@@ -207,7 +207,12 @@ def summarize_quality(
     issues: list[dict[str, object]] = []
     if dups > 0:
         issues.append(
-            {"code": "duplicates", "label": "Duplicados eliminados", "count": dups, "severity": "warn"}
+            {
+                "code": "duplicates",
+                "label": "Duplicados eliminados",
+                "count": dups,
+                "severity": "warn",
+            }
         )
     if gaps > 0:
         issues.append(

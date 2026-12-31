@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from laboratorio.config import load_market_profile
 from laboratorio.estrategias import DonchianBreakoutStrategy, ReversionRSIStrategy
 from laboratorio.ingesta.sintetica import generate_multi_asset_dataset
-from laboratorio.motor.backtester import BacktestEngine
+from laboratorio.motor import NautilusBacktestEngine as BacktestEngine
 from laboratorio.validacion.pruebas import parameter_heatmap_2d
 from laboratorio.web.app import app
 
@@ -365,7 +365,9 @@ def test_web_data_catalog_inspect_detail_and_chart_only_report(
     assert b_map["raw_preview"] and len(b_map["raw_preview"]) <= 8
 
     # 3) Inspect con mapeo manual: valida
-    mapping = '{"MiFecha":"timestamp","Ap":"open","Mx":"high","Mn":"low","Ci":"close","Vl":"volume"}'
+    mapping = (
+        '{"MiFecha":"timestamp","Ap":"open","Mx":"high","Mn":"low","Ci":"close","Vl":"volume"}'
+    )
     r_mapped = client.post(
         "/api/data/inspect",
         data={"source_timezone": "UTC", "market": "cripto", "column_map_json": mapping},
@@ -381,7 +383,13 @@ def test_web_data_catalog_inspect_detail_and_chart_only_report(
     r_bad = client.post(
         "/api/data/inspect",
         data={"source_timezone": "UTC", "market": "cripto"},
-        files={"file": ("bad.csv", io.BytesIO(bad.reset_index().to_csv(index=False).encode()), "text/csv")},
+        files={
+            "file": (
+                "bad.csv",
+                io.BytesIO(bad.reset_index().to_csv(index=False).encode()),
+                "text/csv",
+            )
+        },
     )
     assert r_bad.status_code == 200
     assert r_bad.json()["ok"] is False and r_bad.json()["needs_mapping"] is False

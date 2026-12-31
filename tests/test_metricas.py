@@ -149,17 +149,18 @@ def test_tail_path_trade_and_trimmed_helpers() -> None:
     cf = cornish_fisher_var(rets)
     assert cf["var_cf_95"] is not None and cf["var_cf_99"] is not None
     assert cf["var_cf_99"] < cf["var_cf_95"]
-    cal = calendar_breakdown(pd.Series(rets, index=pd.date_range("2021-01-01", periods=400, freq="1D", tz="UTC")))
+    idx = pd.date_range("2021-01-01", periods=400, freq="1D", tz="UTC")
+    cal = calendar_breakdown(pd.Series(rets, index=idx))
     assert len(cal["yearly"]) == 2
     assert cal["monthly_summary"]["n_months"] >= 12
 
 
 def test_compute_all_metrics_exposes_extended_suite() -> None:
     from laboratorio.config import load_market_profile
-    from laboratorio.ingesta.sintetica import generate_multi_asset_dataset
     from laboratorio.estrategias.cruce_medias import CruceMediasStrategy
+    from laboratorio.ingesta.sintetica import generate_multi_asset_dataset
     from laboratorio.metricas.calculo import compute_all_metrics
-    from laboratorio.motor.backtester import BacktestEngine
+    from laboratorio.motor import NautilusBacktestEngine as BacktestEngine
 
     bars = generate_multi_asset_dataset(["AAA", "BBB"], n_bars=320, seed=21)
     eng = BacktestEngine(load_market_profile("cripto"), initial_capital=100_000.0, max_positions=2)
@@ -190,5 +191,6 @@ def test_compute_all_metrics_exposes_extended_suite() -> None:
     assert "top_5pct_pnl_share" in metrics["distribution_and_trades"]
     assert "upside_capture_pct" in metrics["benchmark"]
     assert "batting_average_pct" in metrics["benchmark"]
-    assert metrics["risk_adjusted"]["sharpe_ci_95_low"] <= metrics["risk_adjusted"]["sharpe_ci_95_high"]
-    assert metrics["risk_adjusted"]["sortino_ci_95_low"] <= metrics["risk_adjusted"]["sortino_ci_95_high"]
+    ra = metrics["risk_adjusted"]
+    assert ra["sharpe_ci_95_low"] <= ra["sharpe_ci_95_high"]
+    assert ra["sortino_ci_95_low"] <= ra["sortino_ci_95_high"]

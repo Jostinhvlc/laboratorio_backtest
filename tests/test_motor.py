@@ -9,7 +9,7 @@ import pytest
 from laboratorio.estrategias.base import Strategy
 from laboratorio.estrategias.cruce_medias import CruceMediasStrategy
 from laboratorio.ingesta.sintetica import generate_multi_asset_dataset, generate_synthetic_ohlcv
-from laboratorio.motor.backtester import BacktestEngine
+from laboratorio.motor import NautilusBacktestEngine as BacktestEngine
 from laboratorio.schemas import MarketProfile, Signal
 
 

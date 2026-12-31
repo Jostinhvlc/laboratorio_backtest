@@ -486,8 +486,18 @@ def generate_all_charts(
         return fv if np.isfinite(fv) else None
 
     ratio_rows = [
-        ("Sharpe", _num(ra.get("sharpe")), _num(ra.get("sharpe_ci_95_low")), _num(ra.get("sharpe_ci_95_high"))),
-        ("Sortino", _num(ra.get("sortino")), _num(ra.get("sortino_ci_95_low")), _num(ra.get("sortino_ci_95_high"))),
+        (
+            "Sharpe",
+            _num(ra.get("sharpe")),
+            _num(ra.get("sharpe_ci_95_low")),
+            _num(ra.get("sharpe_ci_95_high")),
+        ),
+        (
+            "Sortino",
+            _num(ra.get("sortino")),
+            _num(ra.get("sortino_ci_95_low")),
+            _num(ra.get("sortino_ci_95_high")),
+        ),
         ("Calmar", _num(ra.get("calmar")), None, None),
         ("Omega", _num(ra.get("omega")), None, None),
         ("Martin (UPI)", _num(ra.get("martin_ratio")), None, None),
@@ -502,12 +512,16 @@ def generate_all_charts(
     ratio_rows_plot = [(lbl, v if v is not None else 0.0, lo, hi) for lbl, v, lo, hi in ratio_rows]
     y_pos = np.arange(len(ratio_rows_plot))
     max_abs = max([abs(v) for v in finite_vals] + [1.0]) * 1.18
-    for yi, (lbl, v, lo, hi) in zip(y_pos, ratio_rows_plot, strict=False):
+    for yi, (_lbl, v, lo, hi) in zip(y_pos, ratio_rows_plot, strict=False):
         color = COL_PASS if v >= 0 else COL_FAIL
         if lo is not None and hi is not None:
-            ax_ratio.plot([lo, hi], [yi, yi], color=COL_SIGNAL, lw=2.2, alpha=0.55, solid_capstyle="round")
+            ax_ratio.plot(
+                [lo, hi], [yi, yi], color=COL_SIGNAL, lw=2.2, alpha=0.55, solid_capstyle="round"
+            )
         ax_ratio.plot([0, v], [yi, yi], color=color, lw=1.4, alpha=0.75)
-        ax_ratio.scatter([v], [yi], color=color, s=42, zorder=3, edgecolors=DARK_FIG, linewidths=0.8)
+        ax_ratio.scatter(
+            [v], [yi], color=color, s=42, zorder=3, edgecolors=DARK_FIG, linewidths=0.8
+        )
         label_txt = "N/D" if ratio_rows[int(yi)][1] is None else f"{v:.2f}"
         ha = "left" if v >= 0 else "right"
         offset = max_abs * 0.03
@@ -536,7 +550,9 @@ def generate_all_charts(
     cap_max = max(cap_vals + [100.0]) * 1.22
     ax_cap.set_ylim(0, cap_max)
     for xi, vi in enumerate(cap_vals):
-        ax_cap.text(xi, vi + cap_max * 0.02, f"{vi:.1f}%", ha="center", color=DARK_TEXT, fontsize=9.5)
+        ax_cap.text(
+            xi, vi + cap_max * 0.02, f"{vi:.1f}%", ha="center", color=DARK_TEXT, fontsize=9.5
+        )
     ax_cap.set_xticks([0, 1])
     ax_cap.set_xticklabels(["Captura alcista", "Captura bajista"])
     ax_cap.set_ylabel("% vs benchmark")
@@ -568,10 +584,22 @@ def generate_all_charts(
         ax_dd.set_xlabel("Profundidad (%)")
         ui_val = _num(risk.get("ulcer_index_pct"))
         mt_val = _num(ra.get("martin_ratio"))
-        extra_title = f" · UI {ui_val:.2f}% · Martin {mt_val:.2f}" if ui_val is not None and mt_val is not None else ""
+        extra_title = (
+            f" · UI {ui_val:.2f}% · Martin {mt_val:.2f}"
+            if ui_val is not None and mt_val is not None
+            else ""
+        )
         ax_dd.set_title(f"Peores drawdowns (profundidad y duración){extra_title}", fontsize=10.5)
     else:
-        ax_dd.text(0.5, 0.5, "Sin episodios de drawdown", ha="center", va="center", transform=ax_dd.transAxes, color=DARK_MUTED)
+        ax_dd.text(
+            0.5,
+            0.5,
+            "Sin episodios de drawdown",
+            ha="center",
+            va="center",
+            transform=ax_dd.transAxes,
+            color=DARK_MUTED,
+        )
         ax_dd.set_title("Peores drawdowns (profundidad y duración)")
 
     psr = _num(ra.get("psr"))
@@ -580,13 +608,25 @@ def generate_all_charts(
     min_trl = _num(ra.get("min_track_record_length_bars"))
     tr_pct = min(200.0, (bars_n / min_trl * 100.0) if min_trl and min_trl > 0 else 100.0)
     ev_vals = [psr_pct, tr_pct]
-    ev_colors = [COL_PASS if psr_pct >= 95.0 else COL_WARN, COL_PASS if tr_pct >= 100.0 else COL_WARN]
+    ev_colors = [
+        COL_PASS if psr_pct >= 95.0 else COL_WARN,
+        COL_PASS if tr_pct >= 100.0 else COL_WARN,
+    ]
     ax_ev.barh([0, 1], ev_vals, color=ev_colors, height=0.5)
-    ax_ev.axvline(95.0 if True else 0, color=DARK_MUTED, ls=":", lw=1.0)
+    ax_ev.axvline(95.0, color=DARK_MUTED, ls=":", lw=1.0)
     ax_ev.axvline(100.0, color=DARK_MUTED, ls="--", lw=1.0)
-    ax_ev.text(min(psr_pct, 190.0) + 3.0, 0, f"{psr_pct:.1f}% (meta ≥95%)", va="center", color=DARK_TEXT, fontsize=9)
+    ax_ev.text(
+        min(psr_pct, 190.0) + 3.0,
+        0,
+        f"{psr_pct:.1f}% (meta ≥95%)",
+        va="center",
+        color=DARK_TEXT,
+        fontsize=9,
+    )
     tr_txt = (
-        f"{bars_n:.0f} / {min_trl:.0f} barras ({tr_pct:.0f}%)" if min_trl is not None else f"{bars_n:.0f} barras · MinTRL no requerido"
+        f"{bars_n:.0f} / {min_trl:.0f} barras ({tr_pct:.0f}%)"
+        if min_trl is not None
+        else f"{bars_n:.0f} barras · MinTRL no requerido"
     )
     ax_ev.text(min(tr_pct, 190.0) + 3.0, 1, tr_txt, va="center", color=DARK_TEXT, fontsize=9)
     ax_ev.set_yticks([0, 1])
@@ -596,7 +636,12 @@ def generate_all_charts(
     ax_ev.set_xlabel("%")
     ax_ev.set_title("Evidencia estadística: PSR y longitud mínima de historial", fontsize=10.5)
 
-    fig.suptitle("Perfil de métricas (todas las cifras como parte del gráfico)", color=DARK_TEXT, fontsize=13, fontweight="semibold")
+    fig.suptitle(
+        "Perfil de métricas (todas las cifras como parte del gráfico)",
+        color=DARK_TEXT,
+        fontsize=13,
+        fontweight="semibold",
+    )
     fig.savefig(p12, dpi=140)
     plt.close(fig)
     generated["perfil_metricas"] = p12
@@ -668,7 +713,8 @@ h1{{font-size:28px;letter-spacing:-0.01em}}
 h2{{font-size:16px;text-transform:uppercase;letter-spacing:0.08em;color:#9aa7ba;margin-top:28px}}
 </style></head><body>
 <h1>{html.escape(cfg.get('experiment_name', root.name))} <span class="badge">{verdict}</span></h1>
-<p class="meta">ID: {html.escape(manifest.get('exp_id', ''))} · Trial #{manifest.get('trial_id', '')}
+<p class="meta">ID: {html.escape(manifest.get('exp_id', ''))}
+ · Trial #{manifest.get('trial_id', '')}
 · N_trials: {manifest.get('n_trials_strategy', '')}
 · SHA-256: <code>{html.escape(str(manifest.get('data_sha256', ''))[:16])}</code>
 · Git: <code>{html.escape(str(manifest.get('git_commit', '')))}</code></p>
