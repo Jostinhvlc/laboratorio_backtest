@@ -1,0 +1,23 @@
+{
+  "exp_id": "exp_20261231_024145_2c0614",
+  "trial_id": 1,
+  "n_trials_strategy": 1,
+  "phase": "dev",
+  "holdout_split_utc": "2022-03-27T00:00:00+00:00",
+  "git_commit": "a456790",
+  "data_sha256": "b4fc221db0bb07abba67fb3e717b009b64908e53a5b1ba27fc96d4f252a8592a",
+  "data_source": "local",
+  "random_seed": 42,
+  "includes_delisted": false,
+  "survivorship_warning": true,
+  "checks": {
+    "min_trades": true,
+    "max_drawdown": true,
+    "coin_toss_p95": false,
+    "pbo_limit": false,
+    "dsr_limit": false,
+    "wf_ratio": false,
+    "friction_2x": false
+  },
+  "verdict": "FAIL"
+}

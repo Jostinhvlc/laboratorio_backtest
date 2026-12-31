@@ -6,7 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "laboratorio-backtest"
 version = "0.1.0"
 description = "Laboratorio local de backtesting algoritmico orientado a la falsificacion y validacion robusta"
-requires-python = ">=3.11"
+# NautilusTrader (extra "nautilus") requiere Python >=3.12,<3.15.
+requires-python = ">=3.12,<3.15"
 dependencies = [
     "numpy>=2.0",
     "pandas>=2.2",
@@ -19,20 +20,28 @@ dependencies = [
     "openpyxl>=3.1",
     "pydantic>=2.8",
     "pyyaml>=6.0",
-    "nautilus_trader==1.231.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
+# Motor NautilusTrader (opcional): requiere Python >=3.12,<3.15 y wheel Linux glibc >= 2.35.
+# En Vercel el dashboard usa el motor interno equivalente sin necesitar nautilus_trader.
+nautilus = [
+    "nautilus_trader==1.231.0",
+]
 dev = [
     "pytest>=8.0",
     "ruff>=0.6",
     "duckdb>=1.0",
-    "python-dotenv>=1.0",
 ]
 web = [
     "fastapi>=0.110",
     "uvicorn>=0.30",
     "python-multipart>=0.0.9",
+    "python-dotenv>=1.0",
 ]
 ibkr = [
     "ibapi>=9.81",
@@ -53,7 +62,7 @@ asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]

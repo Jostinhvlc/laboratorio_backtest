@@ -9,26 +9,40 @@ Entorno local reproducible orientado a la **falsificación** de estrategias de t
 4. **Cero amnesia (`N_trials`):** cada corrida se registra en `resultados/registry.sqlite` para calcular DSR y PBO.
 5. **Reproducibilidad:** semilla fija, hash SHA-256 de datos, commit de Git y carpeta autocontenida `resultados/exp_<id>/`.
 
-## Instalación con conda
+## Instalación (Python 3.12–3.14)
+
+### Con conda
 ```bash
 conda env create -f environment.yml
 conda activate laboratorio-backtest
 ```
 
-Si prefieres instalar en un entorno Python existente:
+### Con pip en un entorno existente
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev]"            # dashboard + tests; motor interno (sin NautilusTrader)
+pip install -e ".[dev,nautilus]"   # añade NautilusTrader 1.231.0 (opcional)
 ```
 
-### Dependencia añadida: NautilusTrader (motor de backtest)
+Extras disponibles: `nautilus` (motor NautilusTrader), `dev` (pytest, ruff, duckdb), `web` (FastAPI/uvicorn) e `ibkr` (`ibapi`, solo para broker real).
 
-El motor de backtest ahora usa [`nautilus_trader==1.231.0`](https://nautechsystems.io/) para la definición de instrumentos (`Instrument`, `BarType`) y metadatos del venue, manteniendo intactas las capas de métricas, validación, registro y reportes del laboratorio. La lógica de ejecución (causalidad `t → open[t+1]`, colisión SL/TP pesimista, costes) se conserva igual que antes.
+### Motor de backtest: NautilusTrader (opcional)
+
+El proyecto puede usar [`nautilus_trader==1.231.0`](https://nautechsystems.io/) para la definición de instrumentos (`Instrument`, `BarType`) y metadatos del venue, manteniendo intactas las capas de métricas, validación, registro y reportes. La lógica de ejecución (causalidad `t → open[t+1]`, colisión SL/TP pesimista, costes) es equivalente en ambos motores.
+
+- Si `nautilus_trader` está instalado (extra `nautilus`), `NautilusBacktestEngine` lo reporta en la metadata (`"engine": "nautilus_trader"`, `nautilus_version: "1.231.0"`).
+- Si no está instalado, el dashboard y la CLI funcionan igual con el **motor interno equivalente** (`"engine": "laboratorio_engine"`, `nautilus_version: null`); los módulos de live/paper hacen import diferido y responden con un error claro.
+- `nautilus_trader==1.231.0` publica wheels Linux `manylinux_2_35` (glibc ≥ 2.35) y sdist que requiere Rust ≥ 1.97.1 + Cython; no es instalable en entornos con glibc antigua ni en Vercel (Amazon Linux 2023, glibc 2.34).
 
 ## Estructura
 ```text
 laboratorio_backtest/
 ├── environment.yml
 ├── pyproject.toml
+├── app.py                  # Entrypoint de Vercel (root efímero en /tmp + export de la app FastAPI)
+├── vercel.json             # Configuración de la función Python (maxDuration 300, excludeFiles)
+├── .python-version         # 3.14 (runtime de Vercel)
+├── deploy_seed/            # Semilla opcional: datasets sintéticos + experimento demo
+├── scripts/                # Utilidades (generar_deploy_seed.py)
 ├── configuracion/
 │   ├── mercados/           # acciones.yaml, cripto.yaml, forex.yaml
 │   └── experimentos/       # Pre-registro YAML por estrategia
@@ -140,7 +154,7 @@ Se generan **12 PNG** en `resultados/exp_<id>/graficos/`: los once anteriores m�
 
 ## Ejecución live / paper trading (Fase 2)
 
-La plataforma ahora incluye `NautilusLiveEngine` para conectar a venues de ejecución reales o simulados usando `nautilus_trader==1.231.0`. Se soportan dos venues:
+La plataforma incluye `NautilusLiveEngine` para conectar a venues de ejecución reales o simulados. **Requiere el extra `nautilus`** (`pip install -e ".[dev,nautilus]"`) y un proceso persistente; sin `nautilus_trader` el resto del laboratorio funciona normal y `POST /api/live/connect` responde `503` con un mensaje explicativo (comportamiento esperado en Vercel). Se soportan dos venues:
 
 - **Sandbox** (NautilusTrader venue simulado): ideal para validación sin riesgo.
 - **IBKR** (Interactive Brokers Gateway / TWS): ejecución en modo paper o live con capital real.
@@ -218,4 +232,45 @@ Configuración de slippage: `constante`, `por volumen` o `por volatilidad`.
 ### Catálogo Parquet nativo
 
 `NautilusParquetCatalog` permite persistir y leer instrumentos, barras, ticks y datos de libro de órdenes en formato Parquet (Arrow) para replay determinista y auditoría.
+
+## Despliegue en Vercel
+
+- **URL de producción:** <https://laboratorio-backtest.vercel.app>
+- **Proyecto:** `data-a4c8/laboratorio-backtest` (team `data-a4c8`).
+- **Entry point:** `app.py` (raíz). Inserta `src` en `sys.path` y exporta `app` de `laboratorio.web.app`.
+- **Runtime:** Python 3.14 (`.python-version`), framework `fastapi`, `maxDuration: 300` s y `excludeFiles` en `vercel.json` (tests, scripts, cuadernos, venvs, cachés, etc.).
+- **Dependencias:** Vercel genera `uv.lock` e instala desde `pyproject.toml` con `uv` (~578 MB de bundle). No incluye `nautilus_trader`.
+- **Large Functions (beta):** como el bundle supera el límite estándar de 500 MB de Python, el proyecto tiene `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` en los entornos *Production* y *Preview* (permite hasta 5 GB). Requiere Fluid Compute (activo por defecto).
+
+### Filesystem efímero y semilla de demo
+
+El bundle de la función es de solo lectura. En cada cold start, `app.py` (cuando `VERCEL` está definido) prepara `/tmp/laboratorio_backtest` y exporta `LAB_PROJECT_ROOT` apuntando ahí:
+
+1. Copia `configuracion/` y `pyproject.toml`.
+2. Copia `deploy_seed/` (si existe y el archivo no existe aún): 3 datasets sintéticos (`ACTIVO_A/B/C`, preset `regime`, 600 barras, semilla 42) y un experimento demo pre-generado (*Demo inicial (sintetico regime)*, con 12 gráficos PNG, informe HTML y métricas).
+3. Crea `datos/{crudo,procesado,metadata,holdout}` y `resultados/`.
+
+La semilla se puede regenerar con:
+
+```bash
+python scripts/generar_deploy_seed.py
+```
+
+### Limitaciones en Vercel
+
+- **Resultados y datos efímeros:** `/tmp` es local a cada instancia. Los datasets subidos, el `registry.sqlite` (N_trials, DSR/PBO) y los experimentos ejecutados se pierden en cold starts y **no se comparten entre instancias concurrentes** (una petición puede caer en otra instancia y ver el dashboard sin los cambios recientes). Para persistencia real haría falta almacenamiento externo (Vercel Blob/KV/Postgres) o un servidor/contendor con disco persistente.
+- **Live/IBKR no disponible:** `POST /api/live/connect` responde `503` (requiere `nautilus_trader` y un proceso persistente); `/api/live/status` sigue respondiendo `connected: false`.
+- **Sin autenticación:** el dashboard es público; cualquiera con la URL puede ejecutar experimentos o consumir cuota de la función.
+- **Límites de ejecución:** `maxDuration` de 300 s por petición (en Hobby es también el máximo) y memoria de la función limitada; experimentos con muchas simulaciones o walk-forward grandes pueden agotar el tiempo.
+- **Cold start:** la primera invocación tras inactividad tarda más (bundle grande + copia de la semilla).
+- **Datos reales:** no se puede consultar el filesystem local ni descargar datos de IBKR; los CSV/XLSX/Parquet se suben por la propia web (se guardan en `/tmp` de esa instancia).
+
+### Redesplegar
+
+```bash
+# Requiere Vercel CLI y sesión iniciada en la cuenta con acceso al team data-a4c8
+vercel deploy --prod
+```
+
+El repo de GitHub no quedó conectado automáticamente al proyecto (el enlace por CLI falló); para auto-deploy en cada push, conectar `Jostinhvlc/laboratorio_backtest` desde *Project Settings → Git* en el dashboard de Vercel. Mientras tanto, el despliegue se hace con `vercel deploy --prod` desde la raíz del repo.
 

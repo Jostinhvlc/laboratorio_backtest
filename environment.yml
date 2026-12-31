@@ -16,12 +16,14 @@ dependencies:
   - pydantic>=2.8
   - pyyaml>=6.0
   - python-dotenv>=1.0
-  - pip:
-      - nautilus_trader==1.231.0
-      # - ibapi>=9.81  # Solo para IBKR broker real: instalar manualmente desde portal de IBKR
   - pytest>=8.0
   - ruff>=0.6
   - pip
   - pip:
+      - fastapi>=0.110
+      - uvicorn>=0.30
+      - python-multipart>=0.0.9
       - duckdb>=1.0
+      # - nautilus_trader==1.231.0  # Opcional (extra "nautilus"): Python 3.12-3.14 y Linux glibc >= 2.35
+      # - ibapi>=9.81  # Solo para IBKR broker real: instalar manualmente desde portal de IBKR
       - -e .

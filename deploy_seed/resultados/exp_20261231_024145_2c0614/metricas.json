@@ -1,0 +1,171 @@
+{
+  "performance": {
+    "total_return": -0.05182856711624573,
+    "cagr": -0.0422488533919998,
+    "cagr_trimmed_top1": -0.10538816765879966,
+    "cagr_trimmed_bottom1": 0.02316780217252945,
+    "mean_return_per_period": -0.00010291169311410004,
+    "annualized_return": -0.03756276798664652,
+    "hac_mean_t_stat": -0.39150746589471463,
+    "hac_mean_maxlags": 5.0,
+    "bars": 450,
+    "years": 1.2328767123287672,
+    "periods_per_year": 365
+  },
+  "risk": {
+    "max_drawdown_pct": -0.16069972622680873,
+    "max_drawdown_abs": -16940.72132153499,
+    "max_drawdown_duration_bars": 397.0,
+    "avg_drawdown_pct": -0.07397524926718385,
+    "avg_losing_drawdown_pct": -0.08322215542558181,
+    "volatility_annual": 0.1059439118463467,
+    "downside_deviation_annual": 0.07717441154731845,
+    "var_95": -0.009503351465186282,
+    "var_99": -0.016915064127041742,
+    "var_cf_95": -0.008943199680308097,
+    "var_cf_99": -0.017669376182143717,
+    "cvar_95": -0.013689383300491501,
+    "cvar_99": -0.0195683877461579,
+    "worst_period_return": -0.02262104820608357,
+    "negative_periods": 189,
+    "ulcer_index_pct": 8.535062861986148,
+    "pain_index_pct": 7.397524926718383,
+    "top_drawdowns": [
+      {
+        "start": "2021-02-22",
+        "trough": "2021-05-08",
+        "end": null,
+        "depth_pct": -0.16069972622680873,
+        "length_bars": 397,
+        "recovery_bars": null,
+        "ongoing": true
+      },
+      {
+        "start": "2021-02-18",
+        "trough": "2021-02-20",
+        "end": "2021-02-21",
+        "depth_pct": -0.009321198176690082,
+        "length_bars": 3,
+        "recovery_bars": 1,
+        "ongoing": false
+      },
+      {
+        "start": "2021-02-14",
+        "trough": "2021-02-15",
+        "end": "2021-02-16",
+        "depth_pct": -0.00706072708750205,
+        "length_bars": 2,
+        "recovery_bars": 1,
+        "ongoing": false
+      }
+    ]
+  },
+  "risk_adjusted": {
+    "sharpe": -0.7247758468479134,
+    "sharpe_ci_95_low": -2.3904753898690116,
+    "sharpe_ci_95_high": 0.9459957981119108,
+    "sortino": -0.9826350638481334,
+    "sortino_ci_95_low": -3.0755304259536085,
+    "sortino_ci_95_high": 1.5529616612425927,
+    "calmar": -0.2629055716770203,
+    "omega": 0.9454774131224516,
+    "psr": 0.21068392518910967,
+    "psr_z_stat": -0.8040504308901152,
+    "min_track_record_length_bars": null,
+    "martin_ratio": -0.9636584372251492,
+    "sterling_ratio": -0.7157520788224665,
+    "recovery_factor": -0.32251807973272967
+  },
+  "distribution_and_trades": {
+    "skewness": -0.06374412762364728,
+    "kurtosis": 6.405172819397517,
+    "tail_ratio": 0.9091346531234992,
+    "gain_to_pain_ratio": -0.054522586877548435,
+    "n_trades": 35,
+    "n_wins": 10,
+    "n_losses": 25,
+    "win_rate": 0.2857142857142857,
+    "avg_win": 2282.5504781025293,
+    "avg_loss": -1047.2972693435158,
+    "win_loss_ratio": 2.1794676114579343,
+    "profit_factor": 0.8717870445831737,
+    "expectancy_per_trade": -95.91219864464585,
+    "avg_r_multiple": 0.005335612371243811,
+    "avg_trade_return_pct": -0.002501385479628961,
+    "avg_bars_held": 21.428571428571427,
+    "largest_win": 4000.509190722472,
+    "largest_loss": -2475.5660686343303,
+    "sqn": -0.2445035140878282,
+    "kelly_fraction": -0.04201974920807755,
+    "half_kelly": -0.021009874604038775,
+    "max_consecutive_wins": 2,
+    "max_consecutive_losses": 10,
+    "top_5pct_pnl_share": 0.3316902315821723,
+    "net_pnl_ex_top5_trades": -10927.923919360866,
+    "net_pnl_ex_top_bottom5_trades": -8386.679373764187,
+    "avg_bars_held_wins": 32.6,
+    "avg_bars_held_losses": 16.96
+  },
+  "costs_and_structure": {
+    "turnover": 20.76978925791,
+    "avg_exposure_pct": 0.4946477399927216,
+    "total_commission": 2076.978925791,
+    "total_slippage": 1154.9466858663334,
+    "total_spread": 415.389167710277,
+    "total_financing": -586.9784070753518,
+    "total_costs": 3060.3363722922586,
+    "gross_pnl_total": -2122.5203393323804,
+    "costs_pct_of_abs_gross": 1.4418407756011704,
+    "liquidity_capped_orders": 0
+  },
+  "calendar": {
+    "yearly": [
+      {
+        "year": 2021,
+        "return_pct": 1.5
+      },
+      {
+        "year": 2022,
+        "return_pct": -6.58
+      }
+    ],
+    "monthly_summary": {
+      "n_months": 15,
+      "pct_positive_months": 60.0,
+      "avg_month_return": -0.0030257081425028327,
+      "best_month": "2021-06",
+      "best_month_return": 0.03245923259537897,
+      "worst_month": "2021-03",
+      "worst_month_return": -0.08205654779312332,
+      "pct_positive_years": 50.0
+    }
+  },
+  "benchmark": {
+    "aligned_bars": 450.0,
+    "alpha_annual": -0.10227685893827906,
+    "alpha_pvalue": 0.2752679887784738,
+    "alpha_hac_pvalue": 0.2803951197859451,
+    "alpha_tstat": -1.0923462810058546,
+    "alpha_hac_tstat": -1.0794321623691434,
+    "alpha_se": 0.0002565217434306799,
+    "beta": -0.08921920804428066,
+    "beta_pvalue": 9.77249631332507e-06,
+    "beta_hac_pvalue": 0.020345364125559366,
+    "beta_se": 0.019944442196139164,
+    "hac_maxlags": 5.0,
+    "r_squared": 0.04275793283332796,
+    "correlation": -0.20677991399874376,
+    "tracking_error_annual": 0.2868331577644106,
+    "information_ratio": 0.7284006614578653,
+    "active_return_annual": 0.20892946184364491,
+    "batting_average_pct": 50.0,
+    "beat_rate_12m_pct": 100.0,
+    "treynor_ratio": 0.8606396549575618,
+    "upside_capture_pct": -5.360493673731585,
+    "downside_capture_pct": -2.535262674823655,
+    "capture_ratio": 2.1143740753034375,
+    "benchmark_total_return": -0.2891224909956416,
+    "benchmark_volatility_annual": 0.24554211431024256,
+    "benchmark_sharpe": -1.1636091473475725
+  }
+}

@@ -4,13 +4,24 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 import pandas as pd
-from nautilus_trader.model.data import Bar, BarType
-from nautilus_trader.model.instruments import (
-    Equity,
-    Instrument,
-)
+
+try:  # pragma: no cover - depende del entorno de ejecucion
+    from nautilus_trader.model.data import Bar, BarType
+    from nautilus_trader.model.instruments import (
+        Equity,
+        Instrument,
+    )
+
+    NAUTILUS_AVAILABLE = True
+except ImportError:  # pragma: no cover - entorno sin nautilus_trader (p. ej. Vercel)
+    Bar = Any  # type: ignore[misc,assignment]
+    BarType = Any  # type: ignore[misc,assignment]
+    Equity = Any  # type: ignore[misc,assignment]
+    Instrument = Any  # type: ignore[misc,assignment]
+    NAUTILUS_AVAILABLE = False
 
 from laboratorio.schemas import MarketProfile
 
@@ -31,6 +42,14 @@ def _instrument_from_profile(
     Se usa Equity como tipo base para todos los activos; el motor de backtest de
     Nautilus trata los instrumentos de forma generica para fines de backtesting.
     """
+    if not NAUTILUS_AVAILABLE:
+        # Sustituto ligero cuando nautilus_trader no esta instalado (serverless).
+        return {  # type: ignore[return-value]
+            "id": f"{symbol}.{venue}",
+            "raw_symbol": symbol,
+            "currency": profile.base_currency,
+        }
+
     price_precision = _price_precision(profile.tick_size)
 
     instrument = Equity.from_dict({

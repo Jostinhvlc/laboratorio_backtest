@@ -1,0 +1,41 @@
+{
+  "experiment_name": "Demo inicial (sintetico regime)",
+  "hypothesis": "Ejemplo pre-cargado: cruce de medias causales sobre datos sinteticos regimen con gestion ATR.",
+  "strategy_name": "cruce_medias",
+  "market_profile": "cripto",
+  "symbols": [
+    "ACTIVO_A",
+    "ACTIVO_B",
+    "ACTIVO_C"
+  ],
+  "benchmark_symbol": "ACTIVO_A",
+  "initial_capital": 100000.0,
+  "sizing_mode": "compounding",
+  "risk_fraction_per_trade": 0.3,
+  "max_positions": 3,
+  "max_gross_leverage": 1.0,
+  "allow_short": true,
+  "holdout_fraction": 0.25,
+  "random_seed": 42,
+  "coin_toss_simulations": 300,
+  "monte_carlo_simulations": 300,
+  "walk_forward_splits": 3,
+  "purge_bars": 3,
+  "embargo_bars": 3,
+  "strategy_params": {
+    "fast_window": 15,
+    "slow_window": 45,
+    "atr_window": 14,
+    "stop_loss_atr": 2.5,
+    "take_profit_atr": 4.5
+  },
+  "pass_fail_criteria": {
+    "min_trades": 30,
+    "min_coin_toss_percentile": 95.0,
+    "max_pbo": 0.3,
+    "min_dsr": 0.95,
+    "min_wf_oos_is_ratio": 0.5,
+    "max_drawdown_limit": 0.35,
+    "must_survive_2x_friction": true
+  }
+}

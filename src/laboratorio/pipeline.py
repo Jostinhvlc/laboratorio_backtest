@@ -24,8 +24,6 @@ from laboratorio.ingesta.loader import ingest_file, load_processed_parquet
 from laboratorio.ingesta.sintetica import generate_multi_asset_dataset
 from laboratorio.metricas.calculo import compute_all_metrics
 from laboratorio.motor import NautilusBacktestEngine as BacktestEngine
-from laboratorio.motor.live_engine import NautilusLiveEngine
-from laboratorio.motor.live_strategy_runner import run_live_strategy
 from laboratorio.registro.tracker import ExperimentRegistry, HoldoutAlreadyUsedError
 from laboratorio.reportes.graficos import save_experiment_bundle
 from laboratorio.schemas import ExperimentConfig, MarketProfile
@@ -450,6 +448,9 @@ def _print_summary(out: dict[str, Any]) -> None:
 
 def _run_live_paper(args: argparse.Namespace, root: Path) -> None:
     """Ejecuta el motor en modo paper o live conectado a un venue."""
+    # Import diferido: el modo live requiere nautilus_trader (extra "nautilus").
+    from laboratorio.motor.live_engine import NautilusLiveEngine
+
     mode = "live" if args.live else "paper"
     venue = args.venue
 
@@ -499,6 +500,9 @@ def _run_live_paper(args: argparse.Namespace, root: Path) -> None:
 
 def _run_live_strategy(args: argparse.Namespace, root: Path) -> None:
     """Ejecuta una estrategia del laboratorio en modo live/paper."""
+    # Import diferido: el modo live requiere nautilus_trader (extra "nautilus").
+    from laboratorio.motor.live_strategy_runner import run_live_strategy
+
     mode = "live" if args.live else "paper"
     venue = args.venue
 

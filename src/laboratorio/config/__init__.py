@@ -19,7 +19,14 @@ load_dotenv()
 
 
 def find_project_root(start: Path | None = None) -> Path:
-    """Localiza la raiz del proyecto buscando pyproject.toml."""
+    """Localiza la raiz del proyecto buscando pyproject.toml.
+
+    Si existe la variable de entorno ``LAB_PROJECT_ROOT`` se usa como raiz
+    (util en despliegues serverless con filesystem de solo lectura).
+    """
+    override = os.getenv("LAB_PROJECT_ROOT")
+    if override:
+        return Path(override).expanduser().resolve()
     current = (start or Path.cwd()).resolve()
     for candidate in (current, *current.parents):
         if (candidate / "pyproject.toml").exists():

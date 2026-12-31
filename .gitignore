@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .venv/
+.vercel/
 datos/crudo/*
 !datos/crudo/.gitkeep
 datos/procesado/*
@@ -14,3 +15,5 @@ datos/metadata/*
 !datos/metadata/.gitkeep
 resultados/*
 !resultados/.gitkeep
+
+.env*

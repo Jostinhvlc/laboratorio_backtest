@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from laboratorio.ingesta.nautilus_feed import (
+    NAUTILUS_AVAILABLE,
     build_instrument_catalog,
 )
 from laboratorio.motor.costos import (
@@ -560,8 +561,8 @@ class NautilusBacktestEngine:
                 "lookahead_cheat": self.allow_lookahead_cheat and self.signal_lag_bars < 0,
                 "sizing_mode": self.sizing_mode,
                 "periods_per_year": self.profile.periods_per_year,
-                "engine": "nautilus_trader",
-                "nautilus_version": "1.231.0",
+                "engine": "nautilus_trader" if NAUTILUS_AVAILABLE else "laboratorio_engine",
+                "nautilus_version": "1.231.0" if NAUTILUS_AVAILABLE else None,
                 "venue": self._venue,
                 "instrument_count": len(instrument_catalog),
             },

@@ -1,0 +1,20 @@
+{
+  "symbol": "ACTIVO_C",
+  "source_file": "synthetic:regime:n=600:seed=42",
+  "market": "cripto",
+  "frequency": "1d",
+  "periods_per_year": 365,
+  "original_timezone": "UTC",
+  "price_type": "last",
+  "currency": "USD",
+  "includes_delisted": false,
+  "splits_dividends_adjusted": true,
+  "row_count": 600,
+  "start_utc": "2021-01-01T00:00:00+00:00",
+  "end_utc": "2022-08-23T00:00:00+00:00",
+  "duplicates_removed": 0,
+  "missing_gaps_detected": 0,
+  "outliers_flagged": 1,
+  "sha256": "f6e3d55cf30ad6732a9f7493a0435b8c02d67eecf5be38bced324d068b96a0fe",
+  "ingested_at_utc": "2026-12-31T02:41:45.106156+00:00"
+}

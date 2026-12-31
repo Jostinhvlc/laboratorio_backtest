@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from laboratorio.config.live_config import LiveConfig, VenueCredentials
-from laboratorio.motor.live_engine import NautilusLiveEngine
+
+if TYPE_CHECKING:
+    from laboratorio.motor.live_engine import NautilusLiveEngine
 
 logger = logging.getLogger(__name__)
 
@@ -157,6 +159,18 @@ def live_connect(req: LiveConnectRequest) -> dict[str, str]:
             venue_type=req.venue_type,  # type: ignore[arg-type]
         ),
     )
+
+    try:
+        # Import diferido: live/paper depende de nautilus_trader (extra "nautilus").
+        from laboratorio.motor.live_engine import NautilusLiveEngine
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Live/Paper no esta disponible en este entorno: requiere nautilus_trader "
+                "y un proceso persistente (no soportado en serverless como Vercel)."
+            ),
+        ) from exc
 
     engine = NautilusLiveEngine(config)
     try:
